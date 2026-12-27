@@ -111,7 +111,7 @@ class Assistant(private val app: Application) {
         override fun speechBegan() = this@Assistant.speechBegan()
         override fun heard(text: String) = this@Assistant.heard(text)
         override fun silence() = this@Assistant.silence()
-        override fun failed(reason: String) { hint = reason; release() }
+        override fun failed(reason: String) { hint = reason; release(); closeSoon() }
     })
 
     // Opening and closing
@@ -165,6 +165,7 @@ class Assistant(private val app: Application) {
     fun microphoneRefused() {
         listener.stop()
         hint = "Android didn’t let me listen this time. Tap the microphone to try again."
+        closeSoon()
     }
 
     /** Closes by itself when nobody has needed it for a while. */
@@ -178,7 +179,7 @@ class Assistant(private val app: Application) {
         silences += 1
         if (silences < 2) return true
         // A result stays up to be read. Without one there is nothing left to show.
-        if (phase is Phase.Idle && hint == null) { scope.launch { if (!phase.isRunning) close() } } else listener.stop()
+        if (phase is Phase.Idle && hint == null) { scope.launch { if (!phase.isRunning) close() } } else { listener.stop(); closeSoon() }
         return false
     }
 

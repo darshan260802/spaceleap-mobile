@@ -87,7 +87,7 @@
             <meta-data android:name="android.speech" android:resource="@xml/recognition" />
         </service>
 
-        <service android:name=".assistant.ListeningService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".assistant.ListeningService" android:exported="false" android:foregroundServiceType="microphone|shortService" />
         <service android:name=".providers.SignInService" android:exported="false" android:foregroundServiceType="shortService" />
 
         <service

@@ -1,5 +1,6 @@
 package app.spaceleap.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -47,8 +49,15 @@ enum class Mood { IDLE, LISTENING, TYPING, THINKING, WORKING, PAUSED, ASKING, HA
     val shown by rememberUpdatedState(mood)
     var time by remember { mutableLongStateOf(0L) }
     LaunchedEffect(leaps) { animator.leap() }
-    LaunchedEffect(Unit) { while (true) withFrameNanos { time = it } }
-    Canvas(modifier.size(size)) { draw(animator.step(shown, level().toDouble(), time / 1e9)) }
+    val isStill = rememberIsStill()
+    if (!isStill) LaunchedEffect(Unit) { while (true) withFrameNanos { time = it } }
+    Canvas(modifier.size(size)) { draw(if (isStill) Pose.of(shown) else animator.step(shown, level().toDouble(), time / 1e9)) }
+}
+
+/** The user has turned animations off, under Accessibility or for the whole phone. */
+@Composable internal fun rememberIsStill(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
 /** Everything the drawing depends on. Each value eases toward its target, so any mood can turn into any other. */

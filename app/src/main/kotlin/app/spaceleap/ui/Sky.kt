@@ -26,7 +26,7 @@ import kotlin.random.Random
     val stars = remember { Random(7).let { random -> List(64) { floatArrayOf(random.nextFloat(), random.nextFloat(), 0.25f + 0.75f * random.nextFloat() * random.nextFloat()) } } }
     var distance by remember { mutableFloatStateOf(0f) }
     var speed by remember { mutableFloatStateOf(8f) }
-    LaunchedEffect(Unit) {
+    if (!rememberIsStill()) LaunchedEffect(Unit) {
         var last = 0L
         while (true) withFrameNanos { now ->
             val elapsed = if (last == 0L) 0f else min((now - last) / 1e9f, 0.1f)

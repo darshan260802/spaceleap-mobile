@@ -27,7 +27,8 @@ class AssistantSessionService : VoiceInteractionSessionService() {
 
         override fun onShow(args: Bundle?, showFlags: Int) {
             context.assistant.summon()
-            hide()
+            // Android first wants to hear that the session was shown.
+            android.os.Handler(context.mainLooper).post(::hide)
         }
     }
 }

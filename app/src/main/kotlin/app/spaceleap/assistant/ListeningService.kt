@@ -20,9 +20,16 @@ class ListeningService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == Notices.STOP) { assistant.close(); stopSelf(); return START_NOT_STICKY }
         try { startForeground(Notices.LISTENING, Notices.listening(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
-        catch (_: SecurityException) { assistant.microphoneRefused(); stopSelf() }
+        catch (_: SecurityException) {
+            // Android ends the whole app if a service it was promised never comes to the front, so it does, briefly and without the microphone.
+            startForeground(Notices.LISTENING, Notices.listening(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            assistant.microphoneRefused()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
+
+    override fun onTimeout(startId: Int) = stopSelf()
 }
 
 object Notices {
