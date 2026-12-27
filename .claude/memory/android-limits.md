@@ -22,7 +22,9 @@ Checked = read in Google's docs or seen running on an Android 14 emulator. Repor
 - Play Protect blocks the APK when it is opened from a file manager, browser or chat, because it declares an accessibility service. There is no
   "install anyway" (seen on the user's S23, 2026-12-27). Install with `adb install` from a computer instead (reported to work, not yet confirmed).
   Accessibility can't be removed: it is how the app works.
-- Sideloaded apps: "Allow restricted settings" must be turned on before Accessibility can be (reported).
+- Pausing Play Protect let the user install it from the phone (confirmed on the S23, 2026-12-27).
+- Sideloaded apps: Accessibility first answers "App was denied access" (seen on the S23). Then App info > ⋮ > "Allow restricted settings" unlocks it. That
+  menu item appears only after the refusal (reported).
 - Advanced Protection blocks sideloading (checked) and on Android 17 accessibility for apps like ours (reported).
 - Developer verification goes global in 2027. A free account covers 50 devices (checked).
 - AppFunctions of other apps are for system assistants only (checked).
