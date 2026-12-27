@@ -14,7 +14,7 @@
 - The signing key is never committed (the repository is public). Without it an update can't install over an older copy.
 
 ## Phases
-1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections.
+1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections. Built as 0.1.0 on 2026-12-27; waiting for the user's test on the S23.
 2. Voice in depth: Hindi and Gujarati mixed with English, checked on the S23.
 3. Drawing, pointing, teaching, learned tasks, "only my voice".
 
