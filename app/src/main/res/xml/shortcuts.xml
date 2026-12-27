@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutId="talk" android:shortcutShortLabel="@string/talk" android:shortcutLongLabel="@string/talk_long">
+        <intent android:action="android.intent.action.ASSIST" android:targetClass="app.spaceleap.assistant.TalkActivity" android:targetPackage="app.spaceleap.mobile" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Spaceleap</string>
+    <string name="control_summary">Reads the screen and acts in your apps when you ask</string>
+    <string name="control_description">Spaceleap reads what is on the screen, taps, scrolls and types for you, only while it carries out something you asked for.\n\nWhile it works, the text and buttons on the screen, and sometimes a picture of it, go to the AI model you chose. Password fields are never read or filled in.\n\nStop it at any time by saying “Stop” or tapping the stop button.</string>
+    <string name="talk">Talk</string>
+    <string name="talk_long">Talk to Spaceleap</string>
+</resources>

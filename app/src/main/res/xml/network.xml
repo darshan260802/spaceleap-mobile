@@ -1,0 +1,2 @@
+<!-- Plain http is refused by RequestBuilder for anything outside the user's own network, which can't be expressed here. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

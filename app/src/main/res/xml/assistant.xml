@@ -1,0 +1,6 @@
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="app.spaceleap.assistant.RecognitionForwarder"
+    android:sessionService="app.spaceleap.assistant.AssistantSessionService"
+    android:settingsActivity="app.spaceleap.ui.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

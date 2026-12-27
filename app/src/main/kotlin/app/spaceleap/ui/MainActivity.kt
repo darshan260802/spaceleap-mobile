@@ -1,0 +1,56 @@
+package app.spaceleap.ui
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import app.spaceleap.assistant
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    /** Goes up on every return, because Android sends no notice when a permission changes. */
+    private val visits = mutableIntStateOf(0)
+    private val permissions = registerForActivityResult(RequestMultiplePermissions()) { granted ->
+        visits.intValue += 1
+        // After two refusals Android stops asking, and only its own page can change it.
+        if (granted[Manifest.permission.RECORD_AUDIO] == false && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) openAppInfo()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { SpaceleapTheme { SettingsScreen(assistant, visits.intValue, links) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visits.intValue += 1
+        assistant.controlChanged()
+        lifecycleScope.launch { if (assistant.planModels.isEmpty()) assistant.loadModels() }
+    }
+
+    private fun openAppInfo() = startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+
+    private val links = object : SettingsLinks {
+        override fun askForMicrophone() = permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+        override fun openAccessibility() = startActivity(Intent(ACTION_ACCESSIBILITY_SETTINGS))
+        override fun openAssistantChoice() = startActivity(Intent(ACTION_VOICE_INPUT_SETTINGS))
+        override fun openAppInfo() = this@MainActivity.openAppInfo()
+    }
+}
+
+interface SettingsLinks {
+    fun askForMicrophone()
+    fun openAccessibility()
+    fun openAssistantChoice()
+    fun openAppInfo()
+}
