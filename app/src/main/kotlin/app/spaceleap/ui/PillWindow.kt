@@ -45,14 +45,15 @@ class PillWindow(private val service: AccessibilityService, private val assistan
     private val params = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT).apply {
         gravity = Gravity.BOTTOM
-        // Stays clear of the navigation bar, and of the keyboard while typing.
-        fitInsetsTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.ime()
+        // Makes room for its own keyboard. For everything else see `place`.
+        fitInsetsTypes = WindowInsets.Type.ime()
         title = "Spaceleap"
     }
 
     var isShown: Boolean
         get() = appearance.targetState
         set(value) {
+            if (value) place()
             if (value && root == null) root = Root().also { manager.addView(it, params) }
             if (value && !appearance.targetState) root?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             if (!value) type(false)
@@ -61,11 +62,16 @@ class PillWindow(private val service: AccessibilityService, private val assistan
 
     fun letTouchesThrough(isOn: Boolean) = flag(LayoutParams.FLAG_NOT_TOUCHABLE, isOn)
 
-    /** Sits on top of another app's keyboard, which starts at `top`. Its own keyboard already moves it. */
-    fun keepAbove(top: Int?) {
+    /** Where another app's keyboard starts, or null when there is none. */
+    var keyboardTop: Int? = null
+        set(value) { field = value; place() }
+
+    /** This window lies above the navigation bar and other apps' keyboards, so Android doesn't keep it clear of them. */
+    private fun place() {
         val screen = manager.currentWindowMetrics
-        val bar = screen.windowInsets.getInsets(WindowInsets.Type.systemBars()).bottom
-        val lift = if (top == null || isTyping) 0 else (screen.bounds.bottom - bar - top).coerceIn(0, screen.bounds.height() / 2)
+        val bar = screen.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        val keyboard = keyboardTop?.let { screen.bounds.bottom - it } ?: 0
+        val lift = if (isTyping) 0 else maxOf(bar, keyboard).coerceAtMost(screen.bounds.height() / 2)
         if (lift == params.y) return
         params.y = lift
         root?.let { manager.updateViewLayout(it, params) }
@@ -76,7 +82,7 @@ class PillWindow(private val service: AccessibilityService, private val assistan
     private fun type(value: Boolean) {
         if (value == isTyping) return
         isTyping = value
-        if (value) keepAbove(null)
+        place()
         flag(LayoutParams.FLAG_NOT_FOCUSABLE, !value)
         // The app underneath gets the keyboard back before anything is typed into it.
         assistant.typing(value)

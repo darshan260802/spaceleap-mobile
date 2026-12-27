@@ -48,11 +48,10 @@ class ControlService : AccessibilityService() {
         return isHome && assistant.isDefaultAssistant
     }
 
-    /** The keyboard of another app doesn't move the pill by itself. */
     private fun keepClearOfKeyboard() {
         val pill = pill?.takeIf { it.isShown } ?: return
         val keyboard = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        pill.keepAbove(keyboard?.let { window -> Rect().also(window::getBoundsInScreen).top })
+        pill.keyboardTop = keyboard?.let { window -> Rect().also(window::getBoundsInScreen).top }
     }
 
     override fun onInterrupt() = Unit
