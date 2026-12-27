@@ -68,7 +68,7 @@ class PillWindow(private val service: AccessibilityService, private val assistan
         isTyping = value
         flag(LayoutParams.FLAG_NOT_FOCUSABLE, !value)
         // The app underneath gets the keyboard back before anything is typed into it.
-        if (value) assistant.stopListening()
+        assistant.typing(value)
     }
 
     private fun flag(flag: Int, isOn: Boolean) {

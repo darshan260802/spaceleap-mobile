@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -47,11 +47,11 @@ enum class Mood { IDLE, LISTENING, TYPING, THINKING, WORKING, PAUSED, ASKING, HA
 @Composable fun Face(mood: Mood, size: Dp, modifier: Modifier = Modifier, leaps: Int = 0, level: () -> Float = { 0f }) {
     val animator = remember { FaceAnimator() }
     val shown by rememberUpdatedState(mood)
-    var time by remember { mutableLongStateOf(0L) }
+    var pose by remember { mutableStateOf(Pose()) }
     LaunchedEffect(leaps) { animator.leap() }
     val isStill = rememberIsStill()
-    if (!isStill) LaunchedEffect(Unit) { while (true) withFrameNanos { time = it } }
-    Canvas(modifier.size(size)) { draw(if (isStill) Pose.of(shown) else animator.step(shown, level().toDouble(), time / 1e9)) }
+    if (!isStill) LaunchedEffect(Unit) { while (true) withFrameNanos { pose = animator.step(shown, level().toDouble(), it / 1e9) } }
+    Canvas(modifier.size(size)) { draw(if (isStill) Pose.of(shown) else pose) }
 }
 
 /** The user has turned animations off, under Accessibility or for the whole phone. */

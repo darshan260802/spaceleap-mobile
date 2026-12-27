@@ -53,7 +53,8 @@ sealed interface Command {
     /** Short text for the pill. Typed content is left out on purpose. */
     fun summary(snapshot: Snapshot): String {
         fun name(target: Target) = when (target) {
-            is Target.Element -> snapshot.element(target.id)?.let { it.label.ifEmpty { it.role } }?.take(48) ?: target.id
+            // A row's name comes first, and its details after a comma.
+            is Target.Element -> snapshot.element(target.id)?.let { it.label.substringBefore(", ").ifEmpty { it.role } }?.take(40) ?: target.id
             is Target.Spot -> target.label
         }
         return when (this) {

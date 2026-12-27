@@ -6,7 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -34,12 +37,13 @@ private val day = lightColorScheme(
 )
 
 private val type = Typography().run {
-    fun TextStyle.ours() = copy(fontFamily = figtree)
+    fun TextStyle.ours() = copy(fontFamily = figtree, letterSpacing = 0.sp)
     Typography(displaySmall.ours(), displaySmall.ours(), displaySmall.ours(), headlineLarge.ours(), headlineMedium.ours(), headlineSmall.ours(), titleLarge.ours(), titleMedium.ours(), titleSmall.ours(),
         bodyLarge.ours(), bodyMedium.ours(), bodySmall.ours(), labelLarge.ours(), labelMedium.ours(), labelSmall.ours())
 }
 
 @Composable fun SpaceleapTheme(isNight: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colours: ColorScheme = if (isNight) night else day
-    MaterialTheme(colours, typography = type, content = content)
+    // Without a Surface around it, text would fall back to black in the dark as well.
+    MaterialTheme(colours, typography = type) { CompositionLocalProvider(LocalContentColor provides colours.onSurface, content = content) }
 }

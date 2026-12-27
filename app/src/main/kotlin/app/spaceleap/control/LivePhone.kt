@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.core.net.toUri
 import app.spaceleap.core.Command
@@ -23,6 +24,7 @@ import app.spaceleap.core.PhoneKey
 import app.spaceleap.core.PictureUse
 import app.spaceleap.core.Point
 import app.spaceleap.core.Rect
+import app.spaceleap.core.ScreenElement
 import app.spaceleap.core.Snapshot
 import app.spaceleap.core.TapKind
 import app.spaceleap.core.Target
@@ -66,27 +68,34 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
         }
     }
 
-    /** Just after opening something there may be no window in front for a moment. */
-    private suspend fun read(): Reading = withTimeoutOrNull(3000) {
-        while (true) { ScreenReader.read(service.windows)?.let { return@withTimeoutOrNull it }; delay(60) }
-        @Suppress("UNREACHABLE_CODE") null
+    /** While a large app starts there may be nothing to read for several seconds. */
+    private suspend fun read(): Reading = withTimeoutOrNull(12_000) {
+        val start = SystemClock.uptimeMillis()
+        var reading = ScreenReader.read(service.windows)
+        // A screen that is just opening is empty at first. Some stay that way, such as games.
+        while (reading == null || (reading.elements.isEmpty() && SystemClock.uptimeMillis() - start < 2000)) {
+            // Android keeps permission questions and similar screens to itself. That protects the user, so a picture must not get round it.
+            if (reading == null && SystemClock.uptimeMillis() - start > 4000 && frontWindow() != null) throw CommandError("Android keeps this screen private. Please do this step yourself, then ask me again.")
+            delay(80)
+            reading = ScreenReader.read(service.windows)
+        }
+        reading
     } ?: throw CommandError("I can’t read this screen.")
 
     override suspend fun refresh(snapshot: Snapshot): Snapshot = withContext(Dispatchers.Default) {
-        val front = front() ?: return@withContext snapshot
+        // Something private came up, such as a permission question. What is underneath can still be pressed, but must not be.
+        val front = front() ?: return@withContext snapshot.copy(appId = "", appName = "A private screen")
         val appId = front.packageName?.toString().orEmpty()
         val focused = front.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         var elements = snapshot.elements.filter { it.id != LIVE_FOCUS }.map { it.copy(isFocused = focused != null && nodes[it.id] == focused) }
         // The cursor may have moved to something that wasn't on the list, such as a password field.
         if (focused != null && focused.isEditable && elements.none { it.isFocused })
-            elements = elements + app.spaceleap.core.ScreenElement(LIVE_FOCUS, "field", focused.hintText?.toString().orEmpty(), focused.frame(), isFocused = true, isSecure = focused.isPassword)
+            elements = elements + ScreenElement(LIVE_FOCUS, "field", focused.hintText?.toString().orEmpty(), focused.frame(), isFocused = true, isSecure = focused.isPassword)
         snapshot.copy(appId = appId, appName = if (appId == snapshot.appId) snapshot.appName else apps.nameOf(appId), elements = elements)
     }
 
-    private fun front(): AccessibilityNodeInfo? = service.windows.let { windows ->
-        (windows.firstOrNull { it.isActive && it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
-            ?: windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION })?.root
-    }
+    private fun front(): AccessibilityNodeInfo? = frontWindow()?.root
+    private fun frontWindow(): AccessibilityWindowInfo? = ScreenReader.front(service.windows)
 
     override suspend fun holds(kind: Expectation, text: String): Boolean = withContext(Dispatchers.Default) {
         val reading = ScreenReader.read(service.windows) ?: return@withContext false
@@ -235,7 +244,7 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
     private suspend fun type(text: String, id: String?, replaces: Boolean) {
         if (id != null) focus(node(id))
         val field = service.windows.firstNotNullOfOrNull { window ->
-            window.takeIf { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            window.takeIf { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }?.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         } ?: throw CommandError("no field has the cursor. Tap one first")
         // Focus may have moved to a password box since the last check.
         if (field.isPassword) throw CommandError("a password field has the cursor; the user must fill it in")
@@ -288,7 +297,7 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
     private suspend fun open(name: String) {
         val id = apps.find(name) ?: throw CommandError("no app named $name was found")
         service.startActivity(apps.launch(id) ?: throw CommandError("$name can't be opened"))
-        withTimeoutOrNull(5000) { while (front()?.packageName != id) delay(50) } ?: throw CommandError("$name did not come to the front")
+        withTimeoutOrNull(12_000) { while (front()?.packageName != id) delay(50) } ?: throw CommandError("$name did not come to the front")
     }
 
     private suspend fun open(address: android.net.Uri) {

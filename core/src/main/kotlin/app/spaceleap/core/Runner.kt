@@ -281,7 +281,7 @@ class TaskRunner(
 
         for (target in command.targets) if (target is Target.Element && snapshot.element(target.id) == null) return fail(line, "${target.id} is not on the current list")
         val live = phone.refresh(snapshot)
-        if (live.appId != snapshot.appId && !appMayChange && command !is Command.Open && command !is Command.Url) return fail(line, "${live.appName} came to the front unexpectedly")
+        if (live.appId != snapshot.appId && (!appMayChange || live.appId.isEmpty()) && command !is Command.Open && command !is Command.Url) return fail(line, "${live.appName} came to the front unexpectedly")
         snapshot = live
 
         if (command is Command.Url && refusedGuess != command.address && Web.isGuess(command.address, request, snapshot.page)) {

@@ -157,6 +157,8 @@ class Assistant(private val app: Application) {
         if (!hasMicrophone) { hint = "Allow the microphone in ${Brand.NAME}’s settings, or type instead."; return }
         try { app.startForegroundService(Intent(app, ListeningService::class.java)) } catch (_: IllegalStateException) { return microphoneRefused() }
         hint = null
+        silences = 0
+        goodbye?.cancel()
         listener.start(settings.now.language, settings.now.prefersOnDevice, listOf(Brand.NAME) + apps.names)
     }
 
@@ -172,6 +174,13 @@ class Assistant(private val app: Application) {
     private fun closeSoon() {
         goodbye?.cancel()
         goodbye = scope.launch { delay(45_000); if (!phase.isRunning) close() }
+    }
+
+    /** The microphone would only hear the keys, and the pill mustn't close under the user's fingers. */
+    fun typing(isTyping: Boolean) {
+        if (!isTyping) return closeSoon()
+        stopListening()
+        goodbye?.cancel()
     }
 
     private fun silence(): Boolean {

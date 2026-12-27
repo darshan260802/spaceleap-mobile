@@ -39,6 +39,7 @@ android {
         }
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,versions/**}" }
@@ -53,4 +54,8 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime)
     implementation(libs.core.ktx)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.test)
+    debugImplementation(libs.compose.test.manifest)
 }

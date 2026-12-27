@@ -83,6 +83,8 @@ interface PillActions {
     fun send(text: String)
 }
 
+/** About two lines beside the buttons. */
+private const val SHORT = 32
 private val faint = Color.White.copy(alpha = 0.68f)
 private val horizon = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.26f)))
 
@@ -99,6 +101,7 @@ private val horizon = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f
             is Phase.Finished -> if (phase.isGood) Mood.HAPPY else Mood.SAD
         }
     }
+    val isLong = state.words.isEmpty() && when (val phase = state.phase) { is Phase.Finished -> phase.text.length > SHORT; is Phase.Asking -> phase.question.length > SHORT; Phase.Idle -> (state.hint?.length ?: 0) > SHORT; else -> false }
     val shape = RoundedCornerShape(32.dp)
     SpaceleapTheme(isNight = true) {
         Box(modifier.fillMaxWidth().clip(shape).border(1.dp, horizon, shape)) {
@@ -107,8 +110,10 @@ private val horizon = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Face(mood, 48.dp, leaps = state.leaps, level = level)
                     Box(Modifier.weight(1f)) { if (isTyping) Field(state.phase) { text -> setTyping(false); if (text.isNotBlank()) actions.send(text) } else Message(state) }
-                    if (!isTyping) Buttons(state, level, actions, startTyping = { setTyping(true) })
+                    if (!isTyping && !isLong) Buttons(state, level, actions, startTyping = { setTyping(true) })
                 }
+                // Long answers get the whole width, and the buttons a line of their own.
+                if (!isTyping && isLong) Box(Modifier.align(Alignment.End)) { Buttons(state, level, actions, startTyping = { setTyping(true) }) }
                 if (state.phase is Phase.Confirming && !isTyping) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Choice("Don’t allow", isMain = false, Modifier.weight(1f)) { actions.decide(false) }
                     Choice("Allow", isMain = true, Modifier.weight(1f)) { actions.decide(true) }
@@ -141,7 +146,7 @@ private val horizon = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f
                 color = if (state.phase == Phase.Idle) faint else Color.White, style = line,
                 fontWeight = if (isResult || state.phase == Phase.Idle) FontWeight.Normal else FontWeight.Medium, maxLines = if (isResult) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
         }
-        if (!note.isNullOrEmpty()) Text(note, color = faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        if (!note.isNullOrEmpty()) Text(note, color = faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -155,7 +160,8 @@ private val line @Composable get() = MaterialTheme.typography.bodyLarge.copy(fon
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (draft.isEmpty()) Text(when (phase) { Phase.Idle -> "Where to?"; is Phase.Asking -> "Your answer"; is Phase.Finished -> "Where next?"; else -> "Add or change something" }, style = style, color = faint)
-            BasicTextField(draft, { draft = it }, Modifier.fillMaxWidth().focusRequester(focus), textStyle = style, cursorBrush = SolidColor(Color.White), maxLines = 5,
+            // Some keyboards, and all physical ones, start a new line instead of sending.
+            BasicTextField(draft, { if (it == draft + "\n") submit(draft) else draft = it },Modifier.fillMaxWidth().focusRequester(focus), textStyle = style, cursorBrush = SolidColor(Color.White), maxLines = 5,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { submit(draft) }))
         }
         Round(if (draft.isBlank()) "Close" else "Send", if (draft.isBlank()) Icons.Close else Icons.Send, isMain = draft.isNotBlank()) { submit(draft) }
@@ -168,7 +174,7 @@ private val line @Composable get() = MaterialTheme.typography.bodyLarge.copy(fon
     if (state.phase.isRunning) Round("Stop", Icons.Stop, onClick = actions::stop) else Round("Close", Icons.Close, onClick = actions::close)
 }
 
-/** The circle is 36 wide to keep the line calm, and the area that can be touched is 44. */
+/** The circle is 36 wide to keep the line calm, and the area that can be touched is larger. */
 @Composable private fun Round(name: String, icon: ImageVector?, isMain: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit = {}) {
     Box(Modifier.size(42.dp, 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(36.dp).background(if (isMain) Color.White else Color.White.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {

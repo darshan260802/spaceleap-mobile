@@ -22,10 +22,16 @@ class Reading(
 object ScreenReader {
     private const val LIMIT = 300
 
+    /** Listed front to back. Spaceleap's own pill is an accessibility overlay, so it is never read. */
+    private fun shown(windows: List<AccessibilityWindowInfo>) = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
+
+    fun front(windows: List<AccessibilityWindowInfo>): AccessibilityWindowInfo? =
+        shown(windows).let { shown -> shown.firstOrNull { it.isActive } ?: shown.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } }
+
+    /** Null when nothing is in front yet, or when Android keeps it private. */
     fun read(windows: List<AccessibilityWindowInfo>): Reading? {
-        // Listed front to back. Spaceleap's own pill is an accessibility overlay, so it is never read.
-        val shown = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
-        val front = shown.firstOrNull { it.isActive } ?: shown.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
+        val shown = shown(windows)
+        val front = front(windows) ?: return null
         val root = front.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID) ?: return null
         val frame = front.bounds()
         val walk = Walk(frame)
@@ -46,19 +52,25 @@ object ScreenReader {
         val elements = mutableListOf<ScreenElement>()
         val nodes = mutableMapOf<String, AccessibilityNodeInfo>()
         var page: String? = null
+        private val spokenFor = mutableSetOf<AccessibilityNodeInfo>()
 
         /** `isInside` is true below something that can be tapped, whose name already holds the text in it. */
         fun visit(node: AccessibilityNodeInfo, isInside: Boolean, depth: Int) {
             if (elements.size >= LIMIT || depth > 80 || !node.isVisibleToUser) return
             val frame = node.frame().intersect(limit)
-            val isUsable = isUsable(node) && !isBackdrop(node, frame)
+            // The switch at the end of a row is part of the row, which already speaks for it.
+            if (node in spokenFor) return
+            val isUsable = isUsable(node) && !isBackdrop(node, frame) && !isWrapper(node)
             if (!frame.isEmpty && frame.width >= 4 && frame.height >= 4 && (isUsable || (!isInside && hasOwnWords(node)))) add(node, frame, isUsable)
             // What a control says is read together with it. Only further controls inside it count on their own.
+            if (isUsable && !node.isCheckable) unnamedSwitchIn(node)?.let(spokenFor::add)
             for (index in 0 until node.childCount) node.getChild(index)?.let { visit(it, isInside || isUsable, depth + 1) }
         }
 
         private fun add(node: AccessibilityNodeInfo, frame: Rect, isUsable: Boolean) {
-            val role = role(node, isUsable)
+            // Tapping a row turns its switch, so to the safety rules the row has to be a switch as well.
+            val switch = if (isUsable && !node.isCheckable) unnamedSwitchIn(node) else null
+            val role = role(switch ?: node, isUsable)
             val isField = node.isEditable
             val text = node.text?.toString().orEmpty()
             val id = "e${elements.size + 1}"
@@ -68,7 +80,7 @@ object ScreenReader {
             }
             if (isField && idName(node).replace(" ", "") in ADDRESS_BARS && text.isNotBlank()) page = Site.shown(text) ?: page
             elements += ScreenElement(
-                id, role, label.trim(), frame, value = if (isField) { if (node.isShowingHintText || node.isPassword) "" else text } else state(node),
+                id, role, label.trim(), frame, value = if (isField) { if (node.isShowingHintText || node.isPassword) "" else text } else state(switch ?: node),
                 isEnabled = node.isEnabled, isFocused = node.isFocused && isField, isSecure = node.isPassword,
                 destination = node.extras?.getCharSequence("AccessibilityNodeInfo.targetUrl")?.toString(),
             )
@@ -84,6 +96,22 @@ object ScreenReader {
     /** Whole pages are sometimes tappable, for example to hide the keyboard. Taking one for a button would swallow everything on it. */
     private fun isBackdrop(node: AccessibilityNodeInfo, frame: Rect) =
         !node.isEditable && !node.isCheckable && node.childCount > 0 && node.window?.let { frame.area > it.bounds().area * 0.5 } == true
+
+    /** A tappable box around one tappable thing, with nothing to say for itself. */
+    private fun isWrapper(node: AccessibilityNodeInfo) =
+        node.childCount == 1 && !node.isEditable && !node.isCheckable && ownWords(node).isBlank() && node.getChild(0)?.let { isUsable(it) && it.frame().area >= node.frame().area * 0.8 } == true
+
+    private fun isUnnamedSwitch(node: AccessibilityNodeInfo) = node.isCheckable && !hasOwnWords(node)
+
+    /** Null as well when there are several, since the row can't stand for all of them. */
+    private fun unnamedSwitchIn(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val found = mutableListOf<AccessibilityNodeInfo>()
+        fun search(from: AccessibilityNodeInfo, depth: Int) {
+            for (index in 0 until from.childCount) from.getChild(index)?.takeIf { it.isVisibleToUser }?.let { if (isUnnamedSwitch(it)) found += it else if (depth < 6) search(it, depth + 1) }
+        }
+        search(node, 0)
+        return found.singleOrNull()
+    }
 
     private fun hasOwnWords(node: AccessibilityNodeInfo) = ownWords(node).isNotBlank()
 
