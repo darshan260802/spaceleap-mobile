@@ -13,7 +13,11 @@ screen, and taps, scrolls and types for you. It asks before it sends, calls, buy
 
 Needs Android 14 or later.
 
-1. Copy the APK to the phone and open it. Allow your browser or file app to install it when Android asks.
+1. Install the APK from a computer with [adb](https://developer.android.com/tools/releases/platform-tools). Opening it on the phone may end in "App blocked to protect
+   your device", because Play Protect refuses apps from outside a store that use Accessibility.
+   - On the phone: Settings > About phone > Software information, tap **Build number** seven times. Then Developer options > **USB debugging**.
+   - Connect the cable, allow the computer on the phone, and run `adb install Spaceleap-0.1.0.apk`.
+   - Turn USB debugging off again afterwards.
 2. Open Spaceleap and allow the **microphone**.
 3. Turn on **Accessibility**: Installed apps > Spaceleap. If it is greyed out, open App info, tap ⋮ and choose **Allow restricted settings**, then try again.
 4. Choose Spaceleap as the **digital assistant app**.

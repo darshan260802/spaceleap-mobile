@@ -19,6 +19,9 @@ Checked = read in Google's docs or seen running on an Android 14 emulator. Repor
 - Pictures by accessibility: about 3 a second (reported). Protected windows give none (checked). Pictures of one window leave out our pill (seen).
 
 ## Installing
+- Play Protect blocks the APK when it is opened from a file manager, browser or chat, because it declares an accessibility service. There is no
+  "install anyway" (seen on the user's S23, 2026-12-27). Install with `adb install` from a computer instead (reported to work, not yet confirmed).
+  Accessibility can't be removed: it is how the app works.
 - Sideloaded apps: "Allow restricted settings" must be turned on before Accessibility can be (reported).
 - Advanced Protection blocks sideloading (checked) and on Android 17 accessibility for apps like ours (reported).
 - Developer verification goes global in 2027. A free account covers 50 devices (checked).
