@@ -2,8 +2,10 @@ package app.spaceleap.control
 
 import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import app.spaceleap.assistant
 import app.spaceleap.assistant.TalkActivity
 import app.spaceleap.core.Point
@@ -30,7 +32,27 @@ class ControlService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) { if (isHomeHeld(event)) startActivity(TalkActivity.intent(this)); return }
         if (event.packageName != packageName) changedAt = SystemClock.uptimeMillis()
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) keepClearOfKeyboard()
+    }
+
+    /**
+     * Some phones, Samsung's among them, don't pass a held Home button on to the chosen assistant. The button itself still says that it was
+     * held. Only listened to once Spaceleap is the chosen assistant, so nobody loses another one by surprise.
+     */
+    private fun isHomeHeld(event: AccessibilityEvent): Boolean {
+        if (event.packageName != SYSTEM_UI) return false
+        val name = event.source?.viewIdResourceName?.substringAfterLast('/')
+        val isHome = if (name != null) name in HOME_BUTTONS else event.contentDescription?.toString().equals("Home", ignoreCase = true)
+        return isHome && assistant.isDefaultAssistant
+    }
+
+    /** The keyboard of another app doesn't move the pill by itself. */
+    private fun keepClearOfKeyboard() {
+        val pill = pill?.takeIf { it.isShown } ?: return
+        val keyboard = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        pill.keepAbove(keyboard?.let { window -> Rect().also(window::getBoundsInScreen).top })
     }
 
     override fun onInterrupt() = Unit
@@ -60,6 +82,9 @@ class ControlService : AccessibilityService() {
     }
 
     companion object {
+        private const val SYSTEM_UI = "com.android.systemui"
+        private val HOME_BUTTONS = setOf("home", "home_button")
+
         var instance: ControlService? = null
             private set
     }

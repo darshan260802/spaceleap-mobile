@@ -61,11 +61,22 @@ class PillWindow(private val service: AccessibilityService, private val assistan
 
     fun letTouchesThrough(isOn: Boolean) = flag(LayoutParams.FLAG_NOT_TOUCHABLE, isOn)
 
+    /** Sits on top of another app's keyboard, which starts at `top`. Its own keyboard already moves it. */
+    fun keepAbove(top: Int?) {
+        val screen = manager.currentWindowMetrics
+        val bar = screen.windowInsets.getInsets(WindowInsets.Type.systemBars()).bottom
+        val lift = if (top == null || isTyping) 0 else (screen.bounds.bottom - bar - top).coerceIn(0, screen.bounds.height() / 2)
+        if (lift == params.y) return
+        params.y = lift
+        root?.let { manager.updateViewLayout(it, params) }
+    }
+
     fun close() { root?.let(::remove) }
 
     private fun type(value: Boolean) {
         if (value == isTyping) return
         isTyping = value
+        if (value) keepAbove(null)
         flag(LayoutParams.FLAG_NOT_FOCUSABLE, !value)
         // The app underneath gets the keyboard back before anything is typed into it.
         assistant.typing(value)

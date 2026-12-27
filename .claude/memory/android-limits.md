@@ -9,8 +9,11 @@ Checked = read in Google's docs or seen running on an Android 14 emulator. Repor
 - A microphone service can't start from the background, except for the assistant app, a notification, a widget or a visible app (checked).
   Other ways in go through the see-through `TalkActivity` for that reason.
 - Force-stopping the app makes Android forget it as the assistant until it is chosen again (seen).
-- Samsung, holding Home: may be taken by Circle to Search. Turn it off in Settings > Display > Navigation bar (reported). One S24 Ultra tester says
-  the side key ignores the default assistant on One UI 8. Other ways in: Quick Settings tile, floating accessibility button, app shortcut.
+- Samsung, holding Home: did NOT open Spaceleap on the user's S23 with three-button navigation (2026-12-27). Reported: Circle to Search takes it, and
+  with that turned off the button may do nothing at all. So `ControlService.isHomeHeld` watches for the button's own long-click event, which doesn't
+  depend on Samsung passing it on. Circle to Search still has to be off, or both open.
+- Samsung's side button: Settings > Advanced features > Side button > Long press > Digital assistant (reported; one S24 Ultra tester says it is ignored).
+  Other ways in: Quick Settings tile, floating accessibility button, app shortcut.
 
 ## Reading the screen
 - Permission questions and similar screens are hidden from us: their window has no root (seen). On purpose. Say so, never use a picture to get round it.

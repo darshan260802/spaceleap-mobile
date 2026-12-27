@@ -15,13 +15,13 @@
 - Animate in the frame loop, not while drawing.
 
 ## Not checked yet
-- Anything on the S23 itself: holding Home, Samsung's recogniser and keyboard, real apps, speed, battery.
-- Real speech. The emulator has no recogniser.
-- ChatGPT sign-in on a phone, and any real model.
+- On the S23: Samsung's keyboard, speed, battery, Hindi and Gujarati speech, longer tasks.
+- Which connection the user chose, so whether ChatGPT sign-in works on a phone.
 - Taking over by touch, dragging, web pages, the Quick Settings tile, and the message shown over a permission question.
 
-## Known and still to do
-- The pill covers the bottom of the keyboard while another app is being typed into. It should move above it.
+## The user's tests on the S23
+- 0.1.0 (2026-12-27): "Open WhatsApp" by voice works. "What does this say?" gives a good answer, so speech and a real model work. Holding Home doesn't.
+- 0.1.1: listens for the held Home button itself, and the pill stays above another app's keyboard. Waiting for the user.
 
 ## Seen working on the emulator (0.1.0 release build, 2026-12-27)
 Assistant gesture to pill (debug build), typed requests, reading Settings and Contacts, scrolling, taps by id and by position, filling and typing in fields, pictures,

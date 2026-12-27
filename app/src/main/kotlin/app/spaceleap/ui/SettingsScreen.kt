@@ -87,7 +87,7 @@ import app.spaceleap.core.Thinking
             Section("Your preferences") {
                 Entry("What it should always know", assistant.settings.now.customInstructions, isLong = true, hint = "I use Samsung Internet. Call me Alex.") { text -> assistant.change { it.copy(customInstructions = text) } }
             }
-            Text("Holding Home still opens Google’s search? Turn off Circle to Search in Settings > Display > Navigation bar. ${Brand.NAME} also has a Quick Settings tile, and holding its icon shows Talk.",
+            Text("Holding Home opens Google’s search? Turn off Circle to Search in Settings > Display > Navigation bar. ${Brand.NAME} also has a Quick Settings tile, and holding its icon shows Talk.",
                 Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
