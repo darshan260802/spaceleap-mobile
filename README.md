@@ -43,7 +43,7 @@ Speak while it works to change course. It ignores people talking to each other n
 
 - **Hold Home.** It listens right away, unless you choose otherwise under Voice.
 - **Hold the microphone in the bar**, speak, and let go. It acts as soon as you do.
-- **Hold a volume key** in any app. Turn this on under Voice. A short press still changes the volume.
+- **Hold Volume down** in any app. Turn this on under Voice. A short press still lowers the volume.
 - **Say a phrase** such as "Hey buddy". Record it once under Voice > Hands-free. Until it hears the phrase, everything stays on the phone.
 
 Hold the bar until it lifts to slide it up or down. Tap it twice to put it back.

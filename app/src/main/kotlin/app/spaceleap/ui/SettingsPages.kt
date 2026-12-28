@@ -106,9 +106,9 @@ import kotlinx.coroutines.withContext
     Section("Listening", note = "It listens to your words to tell whether you have finished, and waits longer when you haven’t.") {
         Choices("When ${Brand.NAME} opens", Opening.entries, now.opening, { it.title }) { choice -> assistant.change { it.copy(opening = choice) } }
         Line()
-        Choices("Hold a key to talk", TalkKey.entries, now.talkKey, { it.title }) { choice -> assistant.change { it.copy(talkKey = choice) } }
-        Note(if (now.talkKey == TalkKey.OFF) "You can always hold the microphone in the bar. A volume key works from any app." else "Works from any app. Hold it, speak, and let go. A short press still changes the volume, but holding it no longer does.",
-            Modifier.padding(20.dp, 0.dp, 20.dp, 14.dp))
+        Toggle("Hold Volume down to talk", "Works from any app. Hold it, speak, and let go. A short press still lowers the volume. Holding the microphone in the bar always works.", now.talkKey != TalkKey.OFF) { on ->
+            assistant.change { it.copy(talkKey = if (on) TalkKey.VOLUME_DOWN else TalkKey.OFF) }
+        }
         Line()
         Choices("Time to think", Patience.entries, now.pace, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, {
             when (it) { Patience.QUICK -> "Acts almost at once"; Patience.NATURAL -> "Allows for a short pause"; Patience.PATIENT -> "Gives you time to think in the middle of a sentence" }

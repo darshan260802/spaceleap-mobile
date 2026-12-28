@@ -15,6 +15,12 @@ Checked = read in Google's docs or seen running on an Android 14 emulator. Repor
 - Samsung's side button: Settings > Advanced features > Side button > Long press > Digital assistant (reported; one S24 Ultra tester says it is ignored).
   Other ways in: Quick Settings tile, floating accessibility button, app shortcut.
 
+## Volume key
+- Android waits half a second for `onKeyEvent`, then acts on the press itself. On an overloaded emulator it then went on repeating the key after it was let go (seen).
+  So: only Volume down, never up; a press that arrives late is left alone; and the key-up is never swallowed.
+- With nothing playing, the first press only shows the slider. That is Android's own behaviour (compared).
+- From Android 17, apps in the background may not change the volume (Google's docs). Check short presses again when the S23 gets it.
+
 ## Reading the screen
 - Permission questions and similar screens are hidden from us: their window has no root (seen). On purpose. Say so, never use a picture to get round it.
 - A screen that is just opening reads as empty at first, and a cold start can take seconds (seen). `LivePhone.read` waits.

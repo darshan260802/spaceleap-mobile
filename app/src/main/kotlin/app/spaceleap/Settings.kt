@@ -26,9 +26,8 @@ enum class Opening(val word: String, val title: String) {
     LISTENS("listen", "Listen right away"), WAITS("push-to-talk", "Wait until I hold the microphone"), TYPES("type", "Let me type")
 }
 
-enum class TalkKey(val word: String, val title: String, val code: Int?) {
-    OFF("off", "Off", null), VOLUME_DOWN("volume-down", "Volume down", KeyEvent.KEYCODE_VOLUME_DOWN), VOLUME_UP("volume-up", "Volume up", KeyEvent.KEYCODE_VOLUME_UP)
-}
+/** Volume up is left out on purpose. On a phone too busy to answer in time a key can go on repeating, and that must never make it louder. */
+enum class TalkKey(val word: String, val code: Int?) { OFF("off", null), VOLUME_DOWN("volume-down", KeyEvent.KEYCODE_VOLUME_DOWN) }
 
 enum class PointerSpeed(val word: String, val title: String, val milliseconds: Long) { INSTANT("instant", "Instant", 0), FAST("fast", "Fast", 120), RELAXED("relaxed", "Relaxed", 400) }
 

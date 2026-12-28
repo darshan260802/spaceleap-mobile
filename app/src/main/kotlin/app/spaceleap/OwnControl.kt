@@ -23,7 +23,7 @@ val Assistant.ownSettings: OwnSettings
         fun onOff(name: String, about: String, isOn: Boolean, guarded: Set<String> = emptySet()) = Setting(name, about, if (isOn) "on" else "off", listOf("on", "off"), guarded)
         return OwnSettings(listOf(
             Setting("opening", "What happens when it opens: listen is live voice, push-to-talk keeps the microphone off until the user holds it", now.opening.word, Opening.entries.map { it.word }),
-            Setting("talk-key", "Volume key held to talk from any app", now.talkKey.word, TalkKey.entries.map { it.word }),
+            Setting("talk-key", "Key held to talk from any app", now.talkKey.word, TalkKey.entries.map { it.word }),
             Setting("pace", "How long it waits for the user to go on after a pause", now.pace.name.lowercase(), Patience.entries.map { it.name.lowercase() }),
             Setting("meant-for-me", "How sure it must be that words are for it and not for other people", now.care.name.lowercase(), Addressed.Care.entries.map { it.name.lowercase() }),
             Setting("language", "Language the user speaks", now.language.ifEmpty { PHONE_LANGUAGE }, languages.map { it.first.ifEmpty { PHONE_LANGUAGE } }),

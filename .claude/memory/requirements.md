@@ -14,12 +14,15 @@
 - The signing key is never committed (the repository is public). Without it an update can't install over an older copy.
 
 ## Keeping up with the Mac app (asked 2026-12-28: "integrate the updates, including the UI and everything")
-Last Mac version brought over: 1.4.0 (commit c68afc4). Next time, compare from there. How its parts became Android's (0.2.0):
+Last Mac version brought over: 1.5.0, plus everything in 1.6.0 (commit 8aa22bf) except Claude Code. Next time, compare from there.
+- Claude Code is skipped (user, 2026-12-28): it is a program for Mac, Windows and Linux (npm lists no Android build), and an Android app can't start
+  another app's program. 1.6.0 changes nothing else. How its parts became Android's (0.2.0):
 - Straight ports: Patience (time to think), Addressed (talk nearby), WordRules, Own (its own settings), refusals looked at twice, approval by voice, fewer pictures.
-- Hold right ⌘ became holding the pill's microphone, or a volume key anywhere (off at first, because it changes what the key does).
+- Hold right ⌘ became holding the pill's microphone, or Volume down anywhere (off at first, because it changes what the key does; never Volume up, see android-limits).
 - "Hey buddy" uses the phone's own on-device recogniser, never an online one. It must be recorded once: that proves it works on this phone.
 - Hold for 3 s to move the bar became a long press, which is what a phone uses. It moves up and down only.
 - Updates only tell and open the download. Installing by itself needs a permission that, together with Accessibility, looks like malware to Play Protect.
+- The coloured hills of 1.4 were replaced by 1.5's Starlight: light from the character along the bar's own edge. The user chose it on the Mac.
 - Not brought over: hearing from the tone whether somebody has finished (Smart Turn) and telling voices apart. Both need the raw sound, which Android's
   recogniser keeps to itself, and an engine that isn't confirmed on Android. They belong with phase 3's "only my voice".
 

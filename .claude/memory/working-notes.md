@@ -13,16 +13,27 @@
 - An error from a Flow's child coroutine cancels the collector and loses text that already arrived. Send errors behind the text (`Runner`, `HttpModelClient`).
 - Text outside a Material Surface is black in the dark. `SpaceleapTheme` sets the content colour.
 - Animate in the frame loop, not while drawing.
+- Killing the emulator while Android runs can damage its data: it then never finishes starting ("Class not found using the boot class loader"). Start with
+  `-wipe-data`, and set `ro.hw_timeout_multiplier` again after every start.
+- `input keyevent` skips the accessibility key filter, so it proves nothing about Volume down. Write the events to the keyboard's /dev/input device, both in
+  one write for a short press. Screenshots take seconds: a pointer that is missing from one may just have gone already.
 
 ## Not checked yet
 - On the S23: Samsung's keyboard, speed, battery, Hindi and Gujarati speech, longer tasks.
 - Which connection the user chose, so whether ChatGPT sign-in works on a phone.
+- Everything about speech in 0.2.0: the wake phrase, holding to talk, "Meant for Spaceleap", time to think. The emulator has no recogniser. The rules are tested.
+- Which connection the user uses. "Meant for Spaceleap" asks the model once more for each unclear phrase, so its speed matters.
 - Taking over by touch, dragging, web pages, the Quick Settings tile, and the message shown over a permission question.
 
 ## The user's tests on the S23
 - 0.1.0 (2026-12-27): "Open WhatsApp" by voice works. "What does this say?" gives a good answer, so speech and a real model work. Holding Home doesn't.
 - 0.1.1: listens for the held Home button itself, and the pill stays above the navigation bar and another app's keyboard. All three seen working on the
   emulator with three buttons (`hw.mainKeys=no`), where Android didn't pass the hold on either. Waiting for the user.
+
+## Seen working on the emulator (0.2.0 release build, 2026-12-28)
+Updating from 0.1.1 keeps settings, Accessibility and the signature. Carrying the bar up, reopening there, two taps to put it back. "Open your voice settings"
+without the model. Changing its own settings, with approval for approving by voice. The golden pointer on the row it taps. Holding Volume down over another app opens
+the bar, and short presses do exactly what Android's own do. Looking for updates was not run: nothing is published yet.
 
 ## Seen working on the emulator (0.1.0 release build, 2026-12-27)
 Assistant gesture to pill (debug build), typed requests, reading Settings and Contacts, scrolling, taps by id and by position, filling and typing in fields, pictures,
