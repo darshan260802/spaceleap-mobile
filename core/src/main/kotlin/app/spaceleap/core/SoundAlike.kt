@@ -51,7 +51,7 @@ object SoundAlike {
         "x" to "ks", "q" to "k", "ce" to "sa", "ci" to "sa", "cy" to "sa", "c" to "k", "w" to "v", "z" to "s")
 
     /** One letter per sound. All vowels become "a": accents differ most in those. */
-    private fun sounds(text: String): String {
+    internal fun sounds(text: String): String {
         var plain = text.lowercase()
         digits.forEachIndexed { digit, word -> plain = plain.replace(digit.toString(), word) }
         plain = plain.filter(Char::isLetter)

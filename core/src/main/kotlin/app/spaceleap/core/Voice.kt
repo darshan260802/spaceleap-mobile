@@ -35,6 +35,9 @@ class SpokenRequest {
         private set
     private var hasActed = false
 
+    /** Whether words said now would still belong to this request. */
+    val isOpen get() = text.isNotEmpty() && !hasActed
+
     fun add(words: String, isRunning: Boolean): Next {
         if (!isRunning || text.isEmpty()) {
             text = words
@@ -89,18 +92,34 @@ sealed interface VoiceIntent {
     companion object {
         private val stops = setOf("stop", "stop it", "stop that", "stop now", "stop stop", "please stop", "stop please", "cancel", "cancel that", "cancel it", "never mind", "nevermind",
             "abort", "halt", "stop ${Brand.spoken}", "${Brand.spoken} stop", "stop listening", "ruko", "ruk jao", "bas", "रुको", "रुक जाओ", "बस")
-        private val allows = setOf("allow", "allow it", "allow that", "yes allow", "yes allow it", "approve", "approved", "go ahead", "yes go ahead", "yes do it")
+        private val allows = setOf("allow", "allowed", "approve", "approved", "go ahead", "go for it", "do it", "do that", "confirm", "confirmed", "proceed", "continue", "carry on", "permit")
+        private val opening = setOf("yes", "yeah", "yep", "ok", "okay", "sure", "please", "just", "now", "i", Brand.spoken)
+        private val closing = setOf("please", "it", "that", "this", "now", "them", "thanks", "the", "message", "mail", "email", "file", "yes")
+        private val refusing = setOf("don't", "dont", "not", "no", "never", "stop", "wait", "instead")
         private val denies = setOf("no", "nope", "don't", "don't allow", "do not allow", "don't do it", "don't do that", "no don't", "deny", "no stop")
         private val fillers = setOf("yeah", "yes", "no", "ok", "okay", "um", "uh", "hmm", "mm", "mhm", "ah", "oh", "thanks", "thank you", "great", "nice", "cool", "good", "perfect",
             "you", "bye", "hello", "hi", "hey", "so", "and", "the", Brand.spoken, "hey ${Brand.spoken}", "right", "wow")
 
-        fun read(text: String, situation: Situation): VoiceIntent {
+        /** Whether this clearly gives permission for `step`, such as "Tap “Send”". A bare "yes" isn't enough: people say it to each other. */
+        private fun allows(plain: String, step: String): Boolean {
+            var words = plain.split(" ")
+            if (words.size > 7 || words.any(refusing::contains)) return false
+            words = words.dropWhile(opening::contains)
+            if (words.joinToString(" ") in allows) return true
+            words = words.dropLastWhile(closing::contains)
+            if (words.joinToString(" ") in allows) return true
+            // "Send it" allows pressing Send, and nothing else.
+            return words.singleOrNull()?.let { it.length >= 3 && it in plainWords(step).split(" ") } == true
+        }
+
+        /** `step` is what is waiting for permission. */
+        fun read(text: String, situation: Situation, step: String = ""): VoiceIntent {
             val plain = plainWords(text)
             return when {
-                plain.isEmpty() -> Ignore
+                plain.isEmpty() || SpokenTidy.isEnding(plain) -> Ignore
                 plain in stops -> Stop
                 situation == Situation.ASKING -> Say(text)
-                situation == Situation.CONFIRMING && plain in allows -> Allow
+                situation == Situation.CONFIRMING && allows(plain, step) -> Allow
                 situation == Situation.CONFIRMING && plain in denies -> Deny
                 situation == Situation.IDLE && Greeting.reply(text) != null -> Say(text)
                 plain in fillers -> Ignore

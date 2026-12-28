@@ -1,0 +1,613 @@
+# Requests with the action they mean. "none" means the main model must handle it.
+# train: examples a matcher may know. tune: for choosing cut-offs. test: only for the final score.
+# Written before any scores were seen. Don't move lines between parts to improve a result.
+
+## train newTab
+open a new tab
+new tab
+give me a new tab
+make a new tab
+open another tab
+start a new tab
+add a tab
+i need a new tab
+open a blank tab
+create a new tab
+open up an empty tab
+one more tab
+
+## train nextTab
+next tab
+go to the next tab
+switch to the next tab
+move to the next tab
+show the next tab
+move one tab to the right
+the tab on the right
+tab to the right
+go one tab over
+flip to the next tab
+jump to the next tab
+go forward one tab
+
+## train previousTab
+previous tab
+go to the previous tab
+switch to the previous tab
+move to the previous tab
+show the previous tab
+move one tab to the left
+the tab on the left
+tab to the left
+go back one tab
+back to the last tab
+jump to the previous tab
+the tab before this
+
+## train scrollDown
+scroll down
+scroll down a bit
+scroll down more
+scroll further down
+move down the page
+go down a little
+page down
+keep scrolling
+show me more of the page
+go lower
+scroll down some more
+move the page down
+
+## train scrollUp
+scroll up
+scroll up a bit
+scroll up more
+scroll back up
+move up the page
+go up a little
+page up
+go higher
+scroll up some more
+move the page up
+back up a bit
+scroll further up
+
+## train scrollTop
+scroll to the top
+go to the top of the page
+back to the top
+take me to the top
+jump to the top
+all the way up
+scroll all the way up
+go to the beginning of the page
+top of the page
+move to the very top
+return to the top
+go to the start of the page
+
+## train scrollBottom
+scroll to the bottom
+go to the bottom of the page
+take me to the bottom
+jump to the bottom
+all the way down
+scroll all the way down
+go to the end of the page
+bottom of the page
+move to the very bottom
+get to the end of the page
+down to the bottom
+scroll to the end
+
+## train zoomIn
+zoom in
+zoom in a bit
+make the page bigger
+make everything bigger
+enlarge the page
+zoom in more
+zoom in closer
+increase the zoom
+magnify the page
+make it larger
+bigger please
+zoom the page in
+
+## train zoomOut
+zoom out
+zoom out a bit
+make the page smaller
+make everything smaller
+shrink the page
+zoom out more
+decrease the zoom
+zoom back out
+make it smaller
+reduce the zoom
+smaller please
+zoom the page out
+
+## train none
+close this tab
+close all tabs
+close the other tabs
+reopen the tab i closed
+move this tab to a new window
+open a new window
+open a private window
+open gmail in a new tab
+open a new tab and go to youtube
+don't open a new tab
+which tab is playing music
+how many tabs do i have open
+go to the first tab
+find my email tab
+pin this tab
+don't scroll
+scroll down and click accept
+scroll to the comments
+scroll down to the pricing section
+scroll the sidebar down
+stop scrolling
+next page
+next song
+next video
+previous song
+previous email
+go back
+go forward
+turn the volume up
+turn it down
+make the window bigger
+make the window full screen
+make the font bigger in this document
+start a zoom meeting
+join my zoom call
+open zoom
+zoom in on the map
+reset the zoom
+move this file to the top folder
+delete the last line
+add a new row
+create a new folder
+make a new note
+go to the bottom row of the table
+move the image up
+read the top of the page to me
+what does the bottom of the page say
+open settings
+save the page
+copy this and paste it below
+play some music
+send an email to sam
+what time is it
+order more coffee
+lower the brightness
+bring the window to the front
+go down to the shops list
+open the last file i used
+add this to my list
+show me the way home
+
+## tune newTab
+fresh tab please
+pop open a tab
+let's have another tab
+get me an empty tab
+new browser tab
+can i get a tab
+
+## tune nextTab
+tab after this one
+one tab right
+skip to the next tab
+over to the next tab
+cycle to the next tab
+right tab please
+
+## tune previousTab
+one tab left
+return to the previous tab
+the tab i was on before
+over to the previous tab
+left tab please
+prior tab
+
+## tune scrollDown
+scroll a little lower
+down a bit
+continue down the page
+scroll on down
+further down
+nudge the page down
+
+## tune scrollUp
+scroll a little higher
+up a bit
+further up
+scroll up again
+nudge the page up
+move back up a little
+
+## tune scrollTop
+get me to the top
+right to the top
+page top
+up to the very top
+go back to the start of this page
+top please
+
+## tune scrollBottom
+get me to the bottom
+right to the bottom
+page end
+down to the very end
+skip to the end of this page
+bottom please
+
+## tune zoomIn
+zoom in some more
+blow the page up
+get closer
+make this page larger
+a bit bigger
+increase the page size
+
+## tune zoomOut
+zoom out some more
+pull back a bit
+make this page smaller
+a bit smaller
+decrease the page size
+zoom away
+
+## tune none
+close the tab
+shut every tab
+bring back my closed tab
+open this link in a new tab
+new tab with twitter
+do not go to the next tab
+mute this tab
+bookmark this tab
+duplicate the tab
+go to the third tab
+go to the youtube tab
+new window please
+new document
+new message to alex
+new line
+next slide
+next month in the calendar
+previous chapter
+go to the next field
+skip this ad
+scroll until you see the footer
+scroll down and tell me the price
+scroll left
+scroll to the reviews
+scroll up in the chat with maria
+don't zoom in
+schedule a zoom for tomorrow
+zoom in on that face
+is zoom running
+make the text bold
+make the window smaller
+make the picture larger
+increase the volume
+turn down the music
+bigger font for the heading
+move the cursor up
+move this to the top of my list
+bump this task down
+who is at the top of the leaderboard
+add a comment at the bottom
+sort by highest price
+page setup
+print the page
+summarise this page
+back to work
+get me a taxi
+open the top result
+select everything below
+press the down arrow
+undo that
+
+## test newTab
+i want a fresh tab
+could you open an extra tab for me
+spin up a new tab
+throw open a new tab
+bring up a blank tab
+tab please a new one
+put a new tab up
+open one more tab here
+need an empty tab
+let me have a clean tab
+launch another browser tab
+open up a brand new tab
+
+## test nextTab
+go right one tab
+advance to the next tab
+take me to the next tab over
+change to the following tab
+hop over to the next tab
+let me see the next tab
+move along to the next tab
+can we go to the tab after this
+slide over one tab to the right
+bring up the next tab
+the next tab along
+switch one tab to the right
+
+## test previousTab
+go left one tab
+take me back to the previous tab
+hop back a tab
+let me see the previous tab
+flip back to the tab before
+change to the preceding tab
+go to the tab just before this one
+slide over one tab to the left
+bring up the previous tab
+switch back one tab
+back one tab
+the tab i just came from
+
+## test scrollDown
+move further down this page
+let me see what's further down
+can you scroll down for me
+slide down a bit
+a little further down please
+scroll down the page
+take the page down a notch
+carry on scrolling down
+go down some
+show what's below
+scroll lower please
+keep going down
+
+## test scrollUp
+move further up this page
+let me see what was further up
+can you scroll up for me
+slide up a bit
+a little further up please
+scroll up the page
+take the page up a notch
+carry on scrolling up
+go up some
+show what's above
+scroll higher please
+keep going up
+
+## test scrollTop
+bring me back up to the top
+head to the top of this page
+straight to the top
+let's go to the top
+i want to be at the top of the page
+scroll right up to the top
+go all the way back up
+first part of the page
+shoot up to the top
+put me at the top
+to the top of the site
+back to the beginning of the page
+
+## test scrollBottom
+bring me down to the bottom
+head to the bottom of this page
+straight to the bottom
+let's go to the bottom
+i want to be at the bottom of the page
+scroll right down to the bottom
+go all the way to the end
+last part of the page
+shoot down to the bottom
+put me at the bottom
+to the bottom of the site
+finish at the end of the page
+
+## test zoomIn
+can you zoom in for me
+everything is too small make it bigger
+zoom in a little more
+magnify this
+make the whole page larger
+enlarge everything
+bring it closer
+scale the page up
+zoom in on the page
+i need this page bigger
+zoom closer please
+bump up the zoom
+
+## test zoomOut
+can you zoom out for me
+everything is too big make it smaller
+zoom out a little more
+shrink everything
+make the whole page smaller
+scale the page down
+zoom out on the page
+i need this page smaller
+lower the zoom
+bump down the zoom
+fit more on the page
+zoom further out
+
+## test none
+get rid of this tab
+close the next tab
+close the previous tab
+close every tab except this one
+close the new tab
+i closed a tab by accident bring it back
+never open new tabs
+please don't open another tab
+do not scroll down
+don't go to the top
+no don't zoom out
+stop zooming in
+open wikipedia in another tab
+new tab for the weather
+open a new tab and search for flights
+open a new tab then paste the link
+open three new tabs
+open a new incognito tab
+open a new terminal tab in the project folder
+drag this tab to the left
+move this tab to the right
+move the tab to the end
+group these tabs
+rename this tab
+reload the tab
+mute the next tab
+copy the address of the previous tab
+what is on the next tab
+which tab was i on before
+is there a tab open for my bank
+go to the last tab
+go to the tab with the invoice
+switch to the calendar tab
+the settings tab
+click the reviews tab
+press tab
+add tab stops to the document
+put it on my tab
+pay the bar tab
+open the downloads tab
+new sheet in this spreadsheet
+make a new playlist
+start a new chat
+new reminder for monday
+add a new contact
+open a blank document
+create an empty file
+next step
+next result
+next photo
+next week
+next track please
+go to the next unread email
+move to the next question
+the next one
+previous version of this file
+previous search
+go to the previous page
+go back to the last page
+last month
+scroll down to the contact form
+scroll down until you find the address
+scroll down in the left panel
+scroll down and read me the last paragraph
+scroll up to the video
+scroll up and press play
+scroll to the middle
+scroll right
+scroll through my photos
+turn off smooth scrolling
+why does scrolling feel slow
+how do i scroll with the keyboard
+make scrolling faster
+move the window down
+move this paragraph up
+move the picture to the bottom
+move the block to the top
+move the volume down
+bring the price down
+put this task at the top
+send it to the bottom of the stack
+go down one row
+go up a folder
+go to the top level folder
+go up a level
+top stories today
+top ten films of the year
+what's at the top of the page
+read what's at the bottom
+click the button at the bottom of the page
+click the link at the top
+type my name at the top
+add a footer to the bottom of the page
+page numbers at the bottom
+go to page two
+delete this page
+translate the page
+the end of the week
+start of the month
+start from the beginning of the song
+go to the end of the line
+jump to the end of the video
+skip to the end of the song
+go to the beginning of the document and type hello
+zoom in on the second photo
+zoom in on berlin
+zoom in with the camera
+zoom call in five minutes
+send me the zoom link
+mute myself on zoom
+leave the zoom meeting
+set the zoom to 150 percent
+set zoom back to normal
+what's the zoom level
+make the text bigger
+make the sidebar smaller
+make the image smaller
+make the logo bigger
+make the window larger
+make this column wider
+make my cursor bigger
+make the list shorter
+make the file size smaller
+enlarge this photo
+shrink the video
+increase the brightness
+increase the font size
+reduce the noise
+reduce the price by ten
+scale the recipe up to six people
+turn up the volume
+turn it up
+louder please
+quieter please
+speed it up
+slow it down
+calm down
+look up the word magnify
+look this up
+back up my files
+back up this folder
+set up a new account
+sign up for this
+clean up my desktop
+shut down the computer
+write down this number
+track down my parcel
+count down from ten
+break this down for me
+what goes up must come down
+cheer me up
+wake me up at seven
+bring up my calendar
+bring up the last invoice
+show me more
+show me more shoes like this
+show more results
+load more comments
+read more
+keep going
+continue
+more
+again
+do that again
+higher resolution please
+lower the temperature
+go higher in the bidding
+closer to home
+smaller size please
+bigger size in blue

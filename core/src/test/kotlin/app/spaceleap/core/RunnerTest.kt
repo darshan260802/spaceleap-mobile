@@ -57,6 +57,8 @@ private class Hooks(val allow: Boolean = true) : RunnerHooks {
     override fun heard(text: String) { heard = text }
     override suspend fun confirm(reason: String): Boolean { asked += reason; return allow }
     override suspend fun ask(question: String) = "blue"
+    val changed = mutableListOf<OwnAction>()
+    override suspend fun own(action: OwnAction): String? { changed += action; return null }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -172,6 +174,43 @@ class RunnerTest {
         assertEquals(Outcome.Done("GitHub is open"), runner(phone, FakeModel(), hooks).run("open get up", listOf(LocalPlan(listOf(Step("tap e0", "get up")), "x")), "open GitHub" to listOf(plan)))
         assertEquals("open GitHub", hooks.heard)
         assertEquals(listOf<Command>(Command.Open("GitHub")), phone.performed)
+    }
+
+    private val own = OwnSettings(listOf(OwnSettings.Setting("pace", "Time to think", "natural", listOf("quick", "natural")),
+        OwnSettings.Setting("approve-by-voice", "Approve steps by voice", "off", listOf("on", "off"), guarded = setOf("on"))))
+    private fun runner(phone: FakePhone, model: FakeModel, prompt: PromptBuilder, hooks: Hooks = Hooks()) = TaskRunner(phone, model, prompt, RiskRules(), hooks)
+
+    @Test fun `people talking end the task only when nobody asked for it`() = runTest {
+        assertEquals(Outcome.Overheard, runner(FakePhone(), FakeModel(listOf("ignore\n")), PromptBuilder(isHeard = true)).run("the weather is nice"))
+        val model = FakeModel(listOf("ignore\n"), listOf("tap e1\nexpect text \"yes\"\ndone \"ok\"\n"))
+        assertEquals(Outcome.Done("ok"), runner(FakePhone(), model).run("t"))
+        assertTrue("REJECTED" in model.requests[1].text)
+    }
+
+    @Test fun `a first refusal is looked at once more and a second one stands`() = runTest {
+        val refusal = listOf("fail \"I can’t play that copyrighted song\"\n")
+        assertEquals(Outcome.Done("Playing"), runner(FakePhone(), FakeModel(refusal, listOf("tap e1\nexpect text \"yes\"\ndone \"Playing\"\n"))).run("play it"))
+        val model = FakeModel(refusal, refusal)
+        assertEquals(Outcome.Failed("I can’t play that copyrighted song"), runner(FakePhone(), model).run("play it"))
+        assertTrue("think again" in model.requests[1].text)
+    }
+
+    @Test fun `its own settings change, and loosening a protection is asked about`() = runTest {
+        val hooks = Hooks(allow = false)
+        val model = FakeModel(listOf("set pace quick\nset approve-by-voice on\n"), listOf("set colour red\n"), listOf("done \"Quicker now\"\n"))
+        assertEquals(Outcome.Done("Quicker now"), runner(FakePhone(), model, PromptBuilder(own = own), hooks).run("don't wait so long"))
+        assertEquals(listOf<OwnAction>(OwnAction.Change("pace", "quick")), hooks.changed)
+        assertEquals(listOf("Set “Approve steps by voice” to on"), hooks.asked)
+        assertTrue("YOURSELF (Spaceleap, this app)\npace = natural  (quick, natural) Time to think" in model.requests[0].text)
+        assertTrue("you have no setting called colour" in model.requests[2].text)
+    }
+
+    @Test fun `an instruction is clear without a picture and a question may not be`() = runTest {
+        for ((request, expected) in listOf("send this to Sam" to PictureUse.IF_NEEDED, "what is this" to PictureUse.ALWAYS, "open the red one" to PictureUse.ALWAYS)) {
+            val phone = FakePhone()
+            runner(phone, FakeModel(end, end)).run(request)
+            assertEquals(expected, phone.pictures.first(), request)
+        }
     }
 
     @Test fun `a surprise app stops the plan`() = runTest {

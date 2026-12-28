@@ -44,11 +44,15 @@ interface RunnerHooks {
     fun heard(text: String)
     suspend fun confirm(reason: String): Boolean
     suspend fun ask(question: String): String?
+    /** Does something about Spaceleap itself. Returns what went wrong, or null. */
+    suspend fun own(action: OwnAction): String?
 }
 
 sealed interface Outcome {
     data class Done(val text: String) : Outcome
     data class Failed(val text: String) : Outcome
+    /** The request was only people talking. */
+    data object Overheard : Outcome
 }
 
 /** Carries out one request. Use it from a single thread: everything here belongs to that thread. Cancel its coroutine to stop. */
@@ -183,7 +187,9 @@ class TaskRunner(
     }
 
     private fun picture(): PictureUse {
-        val isVisual = Instant.normal(request).split(" ").any { it in VISUAL }
+        val words = Instant.normal(request).split(" ")
+        // "Send this to Sam" is clear from the elements. "What is this" may be about something only a picture shows.
+        val isVisual = words.any(VISUAL::contains) || (words.first() !in INSTRUCTIONS && words.any(PERHAPS_VISUAL::contains))
         return if (wantsPicture || lastTurnFailed || closeUp != null || isVisual) PictureUse.ALWAYS else PictureUse.IF_NEEDED
     }
 
@@ -221,7 +227,11 @@ class TaskRunner(
 
         when (command) {
             is Command.Say -> { if (isOffer(command.text)) return acceptOffer(command.text); hooks.note(command.text); return Move.NEXT }
-            is Command.Answer -> return if (isOffer(command.text)) acceptOffer(command.text) else finish(Outcome.Done(command.text))
+            is Command.Answer -> return when {
+                isOffer(command.text) -> acceptOffer(command.text)
+                isRefusal(command.text) && !hasGivenUp && Instant.normal(request).substringBefore(' ') in INSTRUCTIONS -> doubt(line)
+                else -> finish(Outcome.Done(command.text))
+            }
             is Command.Ask -> {
                 if (isOffer(command.text)) return acceptOffer(command.text)
                 val answer = hooks.ask(command.text)
@@ -231,6 +241,7 @@ class TaskRunner(
             }
             is Command.Done -> {
                 if (isOffer(command.text)) return acceptOffer(command.text)
+                if (isRefusal(command.text) && !hasGivenUp) return doubt(line)
                 // Small models sometimes report success without having done anything. Once is worth a challenge; a second time it may be right.
                 if (actions == 0 && !hasClaimed) {
                     hasClaimed = true
@@ -243,7 +254,14 @@ class TaskRunner(
                 }
                 return finish(Outcome.Done(command.text))
             }
+            Command.Ignore -> {
+                if (prompt.isHeard && actions == 0) return finish(Outcome.Overheard)
+                journal += JournalEntry(line.source, "REJECTED: this was asked of you. Carry on with it")
+                return Move.REPLAN
+            }
+            is Command.Own -> return own(command, line, hasReplyEnded)
             is Command.Fail -> {
+                if (isRefusal(command.text) && !hasGivenUp) return doubt(line)
                 if (actions == 0 && !hasGivenUp) {
                     hasGivenUp = true
                     journal += JournalEntry(line.source, "REJECTED: nothing has been tried yet. If what is needed is in another app, switch to it with open and carry on")
@@ -316,7 +334,42 @@ class TaskRunner(
         return Move.NEXT
     }
 
+    /** Spaceleap's own settings. What loosens a protection needs the user's yes. */
+    private suspend fun own(command: Command.Own, line: ParsedLine, hasReplyEnded: Boolean): Move {
+        var action = command.action
+        if (action is OwnAction.Change) {
+            val (setting, value) = try { prompt.own.checked(action.name, action.value) } catch (error: CommandError) { return fail(line, error.message) }
+            action = OwnAction.Change(setting.name, value)
+            if (value in setting.guarded) {
+                if (!hasReplyEnded) return Move.HOLD
+                if (!hooks.confirm("Set “${setting.about}” to $value")) {
+                    journal += JournalEntry(line.source, "the user said no; do not try this again")
+                    hasProgressed = true
+                    return Move.REPLAN
+                }
+            }
+        }
+        hooks.step(command.summary(snapshot))
+        hooks.own(action)?.let { return fail(line, it) }
+        actions += 1
+        isProven = true
+        hasProgressed = true
+        journal += JournalEntry(line.source, "ok")
+        return Move.NEXT
+    }
+
     // Helpers
+
+    /** "I can't play that copyrighted song", with the play button on the screen. */
+    private fun isRefusal(text: String) = text.lowercase().replace('’', '\'').let { plain -> REFUSALS.any(plain::startsWith) }
+
+    /** The first refusal is often a misunderstanding of what is being asked, so it is looked at once more. A second one stands. */
+    private fun doubt(line: ParsedLine): Move {
+        hasGivenUp = true
+        wantsPicture = true
+        journal += JournalEntry(line.source, "NOT SENT YET: think again. You only press the buttons the user would press in their own apps. If the thing asked for can be done that way, look at the screen and carry on. If it really can't or shouldn't be done, say so again in one short sentence, without advice")
+        return Move.REPLAN
+    }
 
     /** Passes a reply through, but lets `steer` end it before the model says another word. */
     private fun Flow<String>.untilSteered(): Flow<String> = channelFlow {
@@ -360,8 +413,12 @@ class TaskRunner(
     }
 
     private companion object {
-        val VISUAL = setOf("picture", "photo", "image", "colour", "color", "icon", "looks", "look", "see", "red", "green", "blue", "yellow", "chart", "graph", "map", "what", "what's", "describe",
-            "explain", "read", "this", "these", "screen", "yeh", "ye", "kya")
+        val VISUAL = setOf("picture", "photo", "image", "colour", "color", "icon", "looks", "red", "green", "blue", "yellow", "chart", "graph", "map", "describe")
+        val PERHAPS_VISUAL = setOf("look", "see", "what", "what's", "explain", "read", "this", "these", "screen", "yeh", "ye", "kya")
+        /** A request that starts with one of these tells Spaceleap to do something, rather than asking about something. */
+        val INSTRUCTIONS = setOf("open", "search", "play", "send", "reply", "write", "type", "email", "message", "text", "call", "close", "delete", "create", "add", "set", "turn", "start", "download", "install",
+            "copy", "paste", "rename", "buy", "book", "order", "google", "schedule", "remind", "save", "share", "launch")
+        val REFUSALS = listOf("i can't", "i cannot", "i can not", "i won't", "i'm unable", "i am unable", "i'm not able", "i'm sorry", "sorry,", "unable to")
         val OFFERS = listOf("do you want me to", "would you like me to", "want me to", "should i", "shall i", "may i", "can i", "do you want to proceed", "would you like to proceed",
             "is it ok if i", "is it okay if i", "let me know if you")
     }

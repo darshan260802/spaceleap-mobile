@@ -10,6 +10,8 @@ data class LocalPlan(
     val startSite: String? = null,
     /** Part of the request is free text, so more of it may still be on the way. */
     val isOpenEnded: Boolean = false,
+    /** Doing it again with more words does no harm, so there is little need to wait for them. */
+    val isEasyToRedo: Boolean = false,
 )
 
 /** A command line in which `e0` stands for the element that best fits `target`, the user's own words. */
@@ -48,6 +50,7 @@ object Instant {
     fun plan(request: String, app: (String) -> String?): LocalPlan? {
         val text = normal(request)
         phrases[text]?.let { (line, summary) -> return LocalPlan(listOf(Step(line)), summary) }
+        (OwnRequest.plan(text) ?: WordRules.plan(text))?.let { return it }
         openers.firstOrNull(text::startsWith)?.let { opener ->
             val name = text.removePrefix(opener).removeSuffix(" app")
             if (name.isEmpty()) return null
@@ -171,7 +174,7 @@ object Web {
         // A second instruction would otherwise be searched for as if it were part of the first.
         if (wanted.isBlank() || parts.size > 12 || parts.zipWithNext().any { (one, two) -> one in setOf("and", "then") && two in verbs }) return null
         val address = search + URLEncoder.encode(wanted, "UTF-8").replace("+", "%20")
-        return LocalPlan(listOf(Step("url ${quoted(address)}")), "Searched ${site.name} for $wanted", isOpenEnded = true)
+        return LocalPlan(listOf(Step("url ${quoted(address)}")), "Searched ${site.name} for $wanted", isOpenEnded = true, isEasyToRedo = true)
     }
 
     /** Whether an address looks made up from the user's words: "go to models" is about the page in front, not models.com. */

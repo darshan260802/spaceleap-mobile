@@ -36,6 +36,10 @@ sealed interface Command {
     data class Answer(val text: String) : Command
     data class Done(val text: String) : Command
     data class Fail(val text: String) : Command
+    /** The words weren't meant for Spaceleap. */
+    data object Ignore : Command
+    /** Something about Spaceleap itself. */
+    data class Own(val action: OwnAction) : Command
 
     val targets: List<Target>
         get() = when (this) {
@@ -72,6 +76,8 @@ sealed interface Command {
             is Answer -> text
             is Done -> text
             is Fail -> text
+            Ignore -> "Ignoring"
+            is Own -> when (action) { is OwnAction.Change -> "Changing my settings"; is OwnAction.OpenPage -> "Opening my settings"; OwnAction.Update -> "Looking for a new version" }
         }
     }
 }
@@ -146,6 +152,10 @@ object CommandParser {
             "answer" -> Command.Answer(text())
             "done" -> Command.Done(if (tokens.isEmpty()) "Done" else text())
             "fail" -> Command.Fail(text())
+            "ignore" -> Command.Ignore
+            "set" -> Command.Own(OwnAction.Change(word().lowercase(), (if (tokens.firstOrNull()?.isQuoted == true) text() else word()).take(60)))
+            "settings" -> Command.Own(OwnAction.OpenPage(tokens.firstOrNull()?.text?.lowercase()?.takeIf(OwnSettings.pages::contains)?.also { tokens.removeFirst() } ?: "general"))
+            "update" -> Command.Own(OwnAction.Update)
             else -> throw CommandError("not a command. Reply only with commands, one per line")
         }
         if (tokens.isNotEmpty()) throw CommandError("$name: unexpected extra text")
