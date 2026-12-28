@@ -36,6 +36,7 @@ import app.spaceleap.PointerSpeed
 import app.spaceleap.TalkKey
 import app.spaceleap.TestState
 import app.spaceleap.Updater
+import app.spaceleap.core.Addressed
 import app.spaceleap.core.Brand
 import app.spaceleap.core.Patience
 import app.spaceleap.core.Thinking
@@ -123,6 +124,16 @@ import kotlinx.coroutines.withContext
         Toggle("Read replies aloud", null, now.speaksReplies) { on -> assistant.change { it.copy(speaksReplies = on) } }
     }
     HandsFree(assistant)
+    Section("Talking to others", note = "Tells your requests from talk with friends or on a call. When it isn’t clear from the words, your AI model is asked, with your last requests and the name of the app in front. " +
+        "Saying “${Brand.NAME}” or holding the microphone always counts.") {
+        Choices("Meant for ${Brand.NAME}", Addressed.Care.entries, now.care, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, {
+            when (it) {
+                Addressed.Care.RELAXED -> "Acts on anything that sounds like a request. Best when you are alone."
+                Addressed.Care.BALANCED -> "Checks when it isn’t clear. A remark to a friend may still get through now and then."
+                Addressed.Care.STRICT -> "Best in company or on a call. You may need to say “${Brand.NAME}” first more often."
+            }
+        }) { choice -> assistant.change { it.copy(care = choice) } }
+    }
     Section(note = "Lets you say “Allow” or “Go ahead” when ${Brand.NAME} asks before sending, buying or deleting. Anyone your phone can hear could say it too. Saying “No” always works.") {
         Toggle("Approve steps by voice", null, now.approvesByVoice) { on -> assistant.change { it.copy(approvesByVoice = on) } }
     }

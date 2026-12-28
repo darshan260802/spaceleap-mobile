@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,25 +117,26 @@ private val horizon = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.42f
     }
     val isLong = state.words.isEmpty() && when (val phase = state.phase) { is Phase.Finished -> phase.text.length > SHORT; is Phase.Asking -> phase.question.length > SHORT; Phase.Idle -> (state.idle?.length ?: 0) > SHORT; else -> false }
     val shape = RoundedCornerShape(32.dp)
+    val voice = remember { VoiceTrace() }
     SpaceleapTheme(isNight = true) {
         Box(modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, horizon, shape)) {
-                Sky(mood)
+                Sky(mood, voice)
                 Column(Modifier.animateContentSize(spring(0.86f, Spring.StiffnessMediumLow)).padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Face(mood, 48.dp, leaps = state.leaps, level = level)
                         Box(Modifier.weight(1f)) { if (isTyping) Field(state.phase) { text -> setTyping(false); if (text.isNotBlank()) actions.send(text) } else Message(state) }
-                        if (!isTyping && !isLong) Buttons(state, level, actions, startTyping = { setTyping(true) })
+                        if (!isTyping && !isLong) Buttons(state, actions, startTyping = { setTyping(true) })
                     }
                     // Long answers get the whole width, and the buttons a line of their own.
-                    if (!isTyping && isLong) Box(Modifier.align(Alignment.End)) { Buttons(state, level, actions, startTyping = { setTyping(true) }) }
+                    if (!isTyping && isLong) Box(Modifier.align(Alignment.End)) { Buttons(state, actions, startTyping = { setTyping(true) }) }
                     if (state.phase is Phase.Confirming && !isTyping) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Choice("Don’t allow", isMain = false, Modifier.weight(1f)) { actions.decide(false) }
                         Choice("Allow", isMain = true, Modifier.weight(1f)) { actions.decide(true) }
                     }
                 }
             }
-            ListeningGlow(state.isListening && !isTyping, 32.dp, level)
+            Starlight(state.isListening && !isTyping, 32.dp, voice, level)
         }
     }
 }
@@ -188,18 +189,21 @@ private val line @Composable get() = MaterialTheme.typography.bodyLarge.copy(fon
     }
 }
 
-@Composable private fun Buttons(state: PillState, level: () -> Float, actions: PillActions, startTyping: () -> Unit) = Row {
+@Composable private fun Buttons(state: PillState, actions: PillActions, startTyping: () -> Unit) = Row {
     if (state.phase !is Phase.Confirming && !(state.phase.isRunning && state.phase !is Phase.Asking)) Round("Type instead", Icons.Keyboard, onClick = startTyping)
-    Talk(state.isListening, level, actions)
+    Talk(state.isListening, actions)
     if (state.phase.isRunning) Round("Stop", Icons.Stop, onClick = actions::stop) else Round("Close", Icons.Close, onClick = actions::close)
 }
 
-/** A tap turns the microphone on or off. Holding it talks for as long as it is held. */
-@Composable private fun Talk(isListening: Boolean, level: () -> Float, actions: PillActions) {
+/**
+ * A tap turns the microphone on or off. Holding it talks for as long as it is held. The button only says whether the microphone is on: what it
+ * hears is shown by the character and the edge.
+ */
+@Composable private fun Talk(isListening: Boolean, actions: PillActions) {
     val name = if (isListening) "Stop listening" else "Start listening"
     var isPressed by remember { mutableStateOf(false) }
     val size by animateFloatAsState(if (isPressed) 1.16f else 1f, spring(0.6f, Spring.StiffnessMedium), label = "press")
-    Circle(if (isListening) null else Icons.Microphone, isMain = false, Modifier.graphicsLayer { scaleX = size; scaleY = size }.semantics { role = Role.Button; contentDescription = name; onClick { actions.tapMicrophone(); true } }.pointerInput(actions) {
+    Circle(if (isListening) Icons.Microphone else Icons.MicrophoneOff, Modifier.graphicsLayer { scaleX = size; scaleY = size }.semantics { role = Role.Button; contentDescription = name; onClick { actions.tapMicrophone(); true } }.pointerInput(actions) {
         awaitEachGesture {
             awaitFirstDown().consume()
             isPressed = true
@@ -212,18 +216,17 @@ private val line @Composable get() = MaterialTheme.typography.bodyLarge.copy(fon
                 do { val event = awaitPointerEvent().also { event -> event.changes.forEach { it.consume() } } } while (event.changes.any { it.pressed })
             } finally { isPressed = false }
         }
-    }) { if (isListening) Waves(level) }
+    }, light = if (isListening) 0.24f else 0.12f)
 }
 
 @Composable private fun Round(name: String, icon: ImageVector, isMain: Boolean = false, onClick: () -> Unit) =
-    Circle(icon, isMain, Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = name })
+    Circle(icon, Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = name }, light = if (isMain) 1f else 0.12f)
 
 /** The circle is 36 wide to keep the line calm, and the area that can be touched is larger. */
-@Composable private fun Circle(icon: ImageVector?, isMain: Boolean, modifier: Modifier, content: @Composable () -> Unit = {}) {
+@Composable private fun Circle(icon: ImageVector, modifier: Modifier, light: Float) {
     Box(Modifier.size(42.dp, 48.dp).then(modifier), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(36.dp).background(if (isMain) Color.White else Color.White.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-            if (icon != null) androidx.compose.material3.Icon(icon, null, Modifier.size(19.dp), tint = if (isMain) Color.Black else Color.White)
-            content()
+        Box(Modifier.size(36.dp).background(Color.White.copy(alpha = light), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(19.dp), tint = if (light == 1f) Color.Black else Color.White)
         }
     }
 }
@@ -232,10 +235,4 @@ private val line @Composable get() = MaterialTheme.typography.bodyLarge.copy(fon
     Box(modifier.height(48.dp).clip(CircleShape).background(if (isMain) Color.White else Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(name, color = if (isMain) Color.Black else Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
     }
-}
-
-/** Shows that it hears the user. The bars move with the real loudness. */
-@Composable private fun Waves(level: () -> Float) = Row(Modifier.height(20.dp), Arrangement.spacedBy(2.5.dp), Alignment.CenterVertically) {
-    val loud by animateFloatAsState(level(), spring(stiffness = Spring.StiffnessMedium), label = "level")
-    for (part in listOf(0.45f, 0.8f, 1f, 0.7f, 0.4f)) Box(Modifier.width(2.5.dp).height(18.dp).graphicsLayer { scaleY = 0.22f + 0.78f * loud * part }.background(Color.White, CircleShape))
 }

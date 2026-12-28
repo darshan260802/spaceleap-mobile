@@ -1,6 +1,7 @@
 package app.spaceleap
 
 import app.spaceleap.control.ControlService
+import app.spaceleap.core.Addressed
 import app.spaceleap.core.Brand
 import app.spaceleap.core.OwnAction
 import app.spaceleap.core.OwnSettings
@@ -24,6 +25,7 @@ val Assistant.ownSettings: OwnSettings
             Setting("opening", "What happens when it opens: listen is live voice, push-to-talk keeps the microphone off until the user holds it", now.opening.word, Opening.entries.map { it.word }),
             Setting("talk-key", "Volume key held to talk from any app", now.talkKey.word, TalkKey.entries.map { it.word }),
             Setting("pace", "How long it waits for the user to go on after a pause", now.pace.name.lowercase(), Patience.entries.map { it.name.lowercase() }),
+            Setting("meant-for-me", "How sure it must be that words are for it and not for other people", now.care.name.lowercase(), Addressed.Care.entries.map { it.name.lowercase() }),
             Setting("language", "Language the user speaks", now.language.ifEmpty { PHONE_LANGUAGE }, languages.map { it.first.ifEmpty { PHONE_LANGUAGE } }),
             onOff("wake", "Open when the wake phrase “${now.wakePhrase}” is said", now.wakes),
             onOff("keep-listening", "Keep listening while it works", now.keepsListening),
@@ -53,6 +55,7 @@ internal fun Assistant.perform(action: OwnAction): String? {
                     "opening" -> now.copy(opening = Opening.entries.first { it.word == value })
                     "talk-key" -> now.copy(talkKey = TalkKey.entries.first { it.word == value })
                     "pace" -> now.copy(pace = Patience.valueOf(value.uppercase()))
+                    "meant-for-me" -> now.copy(care = Addressed.Care.valueOf(value.uppercase()))
                     "language" -> now.copy(language = if (value == PHONE_LANGUAGE) "" else value)
                     "wake" -> now.copy(wakes = isOn)
                     "keep-listening" -> now.copy(keepsListening = isOn)

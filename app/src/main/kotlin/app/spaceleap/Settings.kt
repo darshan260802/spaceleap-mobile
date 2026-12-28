@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import app.spaceleap.core.Addressed
 import app.spaceleap.core.Patience
 import app.spaceleap.core.ProviderConfig
 import app.spaceleap.core.ProviderKind
@@ -44,6 +45,8 @@ data class Settings(
     val talkKey: TalkKey = TalkKey.OFF,
     /** How long to wait after the user goes quiet. */
     val pace: Patience = Patience.NATURAL,
+    /** How sure it must be that words were meant for it and not for somebody in the room. */
+    val care: Addressed.Care = Addressed.Care.BALANCED,
     /** A language tag such as "en-IN". Empty follows the phone. */
     val language: String = "",
     /** Speech stays on the phone when it can. */

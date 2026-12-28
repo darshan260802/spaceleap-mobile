@@ -80,7 +80,7 @@ class PromptBuilder(
     fun request(task: String, earlier: List<JournalEntry>, journal: List<JournalEntry>, snapshot: Snapshot): ModelRequest {
         val text = buildString {
             if (earlier.isNotEmpty()) {
-                appendLine("EARLIER REQUESTS (all finished. Never repeat them and never report them as the result. Only for understanding words such as \"it\" or \"that\")")
+                appendLine("EARLIER REQUESTS (all finished. Never repeat them and never report them as the result. Only for understanding words such as \"it\", \"that\" or \"go back to\")")
                 earlier.forEach { appendLine("${it.action} -> ${it.outcome}") }
                 appendLine()
             }

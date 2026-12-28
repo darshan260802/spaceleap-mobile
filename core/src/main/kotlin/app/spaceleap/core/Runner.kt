@@ -92,6 +92,10 @@ class TaskRunner(
     private var hasGivenUp = false
     private var refusedGuess: String? = null
     private var offers = 0
+    private val taken = mutableListOf<String>()
+
+    /** The last things that were done, for remembering them in later requests. */
+    val steps: List<String> get() = taken.takeLast(8)
 
     // Control
 
@@ -156,7 +160,8 @@ class TaskRunner(
         var stuck = 0
         var dropped = 0
         repeat(maxTurns) {
-            waitWhilePaused()
+            // While the user may still be speaking the model can already think. Only acting waits.
+            waitWhilePaused(isActing = false)
             steering.value.forEach { journal += JournalEntry("USER SAYS", it) }
             steering.value = emptyList()
 
@@ -324,8 +329,10 @@ class TaskRunner(
         }
 
         hooks.step(command.summary(snapshot))
+        val summary = if (command is Command.Url) "Opening ${command.address.take(100)}" else command.summary(snapshot).take(80)
         try { phone.perform(command, snapshot, prompt.space) } catch (error: CommandError) { return fail(line, error.message) }
         actions += 1
+        taken += summary
         // Opening an app checks for itself that the app came forward.
         isProven = command is Command.Open
         journal += JournalEntry(line.source, "ok")
@@ -404,8 +411,8 @@ class TaskRunner(
         return Move.REPLAN
     }
 
-    private suspend fun waitWhilePaused() {
-        holds.first { it.isEmpty() }
+    private suspend fun waitWhilePaused(isActing: Boolean = true) {
+        if (isActing) holds.first { it.isEmpty() }
         if (pauses.value.isEmpty()) return
         hooks.paused(true)
         pauses.first { it.isEmpty() }

@@ -120,6 +120,8 @@ class Assistant(private val app: Application) {
     private var decision: CompletableDeferred<Boolean>? = null
     private var question: CompletableDeferred<String?>? = null
     private var pauseCheck: Job? = null
+    /** Asks whether what was heard was meant for Spaceleap. */
+    private var meantCheck: Job? = null
     private var takeover: Job? = null
     private var goodbye: Job? = null
     private var silences = 0
@@ -402,26 +404,65 @@ class Assistant(private val app: Application) {
 
     /** Passes on what was meant for Spaceleap and leaves out people talking to each other. */
     private fun consider(words: String, isDirect: Boolean) {
+        // The request may still be growing. After that, words can only correct it.
+        val isOpen = phase.isRunning && spoken.isOpen
         val isWorking = phase.isRunning && !spoken.isOpen
         val isAnswer = phase is Phase.Asking
-        val verdict = if (isDirect) Addressed.Verdict.YES else Addressed.judge(words, isWorking)
+        // "Open the door" is no command it knows, only something it would look for on the screen.
+        val isKnown = !isDirect && plans(words).any { plan -> plan.steps.none { it.target != null } }
+        val verdict = if (isDirect) Addressed.Verdict.YES else Addressed.judge(words, isWorking, settings.now.care, isKnown)
         when {
             verdict == Addressed.Verdict.NO && !(isAnswer && words.split(" ").size <= 3) -> if (!phase.isRunning) letPass(words)
-            verdict == Addressed.Verdict.UNSURE && isWorking && !isAnswer -> {
+            verdict == Addressed.Verdict.UNSURE && (isWorking || isOpen) && !isAnswer -> {
                 // The work goes on while the model decides. Only words meant for it may change the task.
                 val asked = runner
-                scope.launch { if (isMeant(words, spoken.text) && runner === asked && phase.isRunning) deliver(words, isSpoken = true, isCertain = true) }
+                if (isOpen) asked?.hold(MEANT)
+                scope.launch {
+                    // The rest of an unfinished sentence is more likely than not. While it works, a correction can be said again.
+                    val isMeant = isMeant(words, spoken.text) ?: isOpen
+                    if (isMeant && runner === asked && phase.isRunning) {
+                        deliver(words, isSpoken = true, isCertain = false)
+                        if (listener.words.isEmpty()) releaseWhenDone()
+                    }
+                    asked?.release(MEANT)
+                }
+            }
+            verdict == Addressed.Verdict.UNSURE && !isAnswer -> {
+                // Reading the screen and thinking start now, and acting waits for the answer.
+                deliver(words, isSpoken = true, isCertain = false)
+                val asked = runner ?: return
+                asked.hold(MEANT)
+                meantCheck = scope.launch {
+                    val isMeant = isMeant(words, task = "") ?: true
+                    if (runner !== asked) return@launch
+                    if (isMeant) asked.release(MEANT) else withdraw(words)
+                }
             }
             else -> deliver(words, isSpoken = true, isCertain = verdict == Addressed.Verdict.YES)
         }
     }
 
-    /** No answer in time counts as no: a disturbed task is worse than a correction that has to be said again. */
-    private suspend fun isMeant(words: String, task: String): Boolean = withTimeoutOrNull(6000) {
-        val reply = StringBuilder()
-        try { client().stream(Addressed.question(words, task)).collect(reply::append) } catch (_: ProviderError) { return@withTimeoutOrNull false }
-        Addressed.isYes(reply.toString())
-    } ?: false
+    /** Whether the model thinks the words were meant for Spaceleap. Null when it gave no answer in time. */
+    private suspend fun isMeant(words: String, task: String): Boolean? {
+        val question = Addressed.question(words, task, recent().takeLast(4).map { "${it.action} -> ${it.outcome.take(80)}" }, frontApp().orEmpty())
+        val score = withTimeoutOrNull(6000) {
+            val reply = StringBuilder()
+            try { client().stream(question).collect(reply::append) } catch (_: ProviderError) { return@withTimeoutOrNull null }
+            Addressed.score(reply.toString())
+        }
+        return score?.let { it >= settings.now.care.least }
+    }
+
+    private fun frontApp() = ControlService.instance?.frontApp?.let(apps::nameOf)
+
+    /** Drops a request that turned out to be talk between people. Nothing had been done for it yet. */
+    private fun withdraw(words: String) {
+        abandon()
+        spoken.clear()
+        phase = Phase.Idle
+        letPass(words)
+        closeSoon()
+    }
 
     /** Words that ask for nothing stay up for a moment, so it is clear they were heard. */
     private fun letPass(text: String) {
@@ -457,6 +498,7 @@ class Assistant(private val app: Application) {
     private fun begin(task: String, isSpoken: Boolean, isCertain: Boolean) {
         val control = ControlService.instance ?: return finish(Outcome.Failed("Turn on ${Brand.NAME} in Accessibility settings first."))
         run?.cancel()
+        meantCheck?.cancel()
         settleQuestions()
         goodbye?.cancel()
         request = task
@@ -496,6 +538,7 @@ class Assistant(private val app: Application) {
     private suspend fun secret() = if (settings.now.connection == Connection.CHATGPT) auth.accessToken() else secrets.read(settings.now.connection.secret)
 
     private fun finish(outcome: Outcome) {
+        meantCheck?.cancel()
         runner = null
         run = null
         takeover?.cancel()
@@ -526,26 +569,33 @@ class Assistant(private val app: Application) {
         speaker.stop()
         pauseCheck?.cancel()
         if (!phase.isRunning) return
-        run?.cancel()
         remember(null)
-        runner = null
-        run = null
-        settleQuestions()
-        takeover?.cancel()
-        isThinking = false
+        abandon()
         phase = Phase.Idle
         silences = 0
         ControlService.instance?.hidePointer()
         closeSoon()
     }
 
+    private fun abandon() {
+        run?.cancel()
+        meantCheck?.cancel()
+        runner = null
+        run = null
+        settleQuestions()
+        takeover?.cancel()
+        isThinking = false
+    }
+
     private fun remember(outcome: Outcome?) {
         val text = when (outcome) { is Outcome.Done -> "done: ${outcome.text}"; is Outcome.Failed -> "failed: ${outcome.text}"; null -> "stopped by the user"; Outcome.Overheard -> return }
-        earlier.addLast(SystemClock.elapsedRealtime() to JournalEntry(request, text))
+        val place = frontApp()?.let { " [in $it]" }.orEmpty()
+        val steps = runner?.steps.orEmpty().ifEmpty { null }?.joinToString("; ", " [steps: ", "]").orEmpty()
+        earlier.addLast(SystemClock.elapsedRealtime() to JournalEntry(request, text + place + steps))
         if (earlier.size > 12) earlier.removeFirst()
     }
 
-    private fun recent(): List<JournalEntry> = earlier.filter { it.first > SystemClock.elapsedRealtime() - 600_000 }.takeLast(6).map { it.second }
+    private fun recent(): List<JournalEntry> = earlier.filter { it.first > SystemClock.elapsedRealtime() - 1_800_000 }.takeLast(10).map { it.second }
 
     /** The user touched the screen while a task was running, so they go first. */
     fun userTouched() {
@@ -668,6 +718,7 @@ class Assistant(private val app: Application) {
 
     private companion object {
         const val SPEECH = "speech"
+        const val MEANT = "meant"
         const val TOUCH = "touch"
         const val SAY_IT = "Say “Go ahead” or “Don’t”"
         const val TAP_IT = "Tap Allow to continue"

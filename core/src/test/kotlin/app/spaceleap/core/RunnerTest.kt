@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -211,6 +212,21 @@ class RunnerTest {
             runner(phone, FakeModel(end, end)).run(request)
             assertEquals(expected, phone.pictures.first(), request)
         }
+    }
+
+    @Test fun `thinking starts while acting waits`() = runTest {
+        val phone = FakePhone()
+        val model = FakeModel(listOf("tap e1\nexpect text \"yes\"\ndone \"end\"\n"))
+        val runner = runner(phone, model)
+        runner.hold("pause")
+        val run = async { runner.run("t") }
+        advanceTimeBy(30_000)
+        assertEquals(1, model.requests.size)
+        assertTrue(phone.performed.isEmpty() && !run.isCompleted)
+        runner.release("pause")
+        assertEquals(Outcome.Done("end"), run.await())
+        assertEquals(listOf<Command>(tapOne), phone.performed)
+        assertEquals(1, runner.steps.size)
     }
 
     @Test fun `a surprise app stops the plan`() = runTest {

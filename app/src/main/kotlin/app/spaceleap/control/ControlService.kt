@@ -96,6 +96,9 @@ class ControlService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
+    /** The package of the app in front. */
+    val frontApp: String? get() = ScreenReader.front(windows)?.root?.packageName?.toString()
+
     // The pill and the pointer
 
     fun showPill(isShown: Boolean) { pill?.isShown = isShown }

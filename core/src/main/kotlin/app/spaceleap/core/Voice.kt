@@ -48,6 +48,7 @@ class SpokenRequest {
         return if (hasActed) Next.Steer(words) else Next.Start(text)
     }
 
+    fun clear() { text = "" }
     fun acted() { hasActed = true }
     fun correct(words: String) { text = words }
 }

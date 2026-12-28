@@ -22,9 +22,21 @@ class AddressedTest {
         assertEquals(Addressed.Verdict.YES, Addressed.judge("Email her the invoice", isWorking = false))
     }
 
-    @Test fun `reads the model's answer`() {
-        for (yes in listOf("Yes.", "yes, it was")) assertTrue(Addressed.isYes(yes))
-        for (no in listOf("No", "", "not yes")) assertFalse(Addressed.isYes(no))
+    @Test fun `reads the model's score`() {
+        for ((reply, score) in listOf("85" to 85, " 7." to 7, "Score: 40" to 40, "0" to 0, "" to null, "yes" to null, "900" to null)) assertEquals(score, Addressed.score(reply), reply)
+        val text = Addressed.question("the other one", "open Notes", listOf("play a song -> done"), "YouTube").text
+        assertEquals("RECENT REQUESTS\nplay a song -> done\n\nUNDER WAY\nopen Notes\n\nAPP IN FRONT\nYouTube\n\nWORDS JUST HEARD\nthe other one", text)
+    }
+
+    /** They start like requests, so only the model can tell. Known commands and the name don't need it. */
+    @Test fun `asks about requests to people`() {
+        for (care in listOf(Addressed.Care.BALANCED, Addressed.Care.STRICT)) {
+            assertEquals(Addressed.Verdict.UNSURE, Addressed.judge("open the door please", isWorking = false, care = care))
+            assertEquals(Addressed.Verdict.YES, Addressed.judge("scroll down", isWorking = true, care = care, isKnown = true))
+            assertEquals(Addressed.Verdict.YES, Addressed.judge("Spaceleap, open the door", isWorking = false, care = care))
+            assertEquals(Addressed.Verdict.NO, Addressed.judge("he told me yesterday", isWorking = false, care = care))
+        }
+        assertEquals(Addressed.Verdict.YES, Addressed.judge("open the door please", isWorking = false))
     }
 
     @Test fun `hears the wake phrase and nothing like it`() {
