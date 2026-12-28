@@ -277,7 +277,8 @@ class Assistant(private val app: Application) {
                 if (talk != Talk.NONE || wakeRecorder.isRecording) return
                 wasLive = listener.isOn
                 openedByTalk = !isOpen
-                if (!open()) return
+                // An open pill keeps what it shows, because this may be the answer to it.
+                if (openedByTalk) { if (!open()) return } else goodbye?.cancel()
                 talk = Talk.HELD
                 pauseCheck?.cancel()
                 runner?.hold(SPEECH)
