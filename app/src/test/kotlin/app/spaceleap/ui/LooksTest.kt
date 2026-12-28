@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.spaceleap.Phase
@@ -35,7 +36,8 @@ class LooksTest {
     @get:Rule val rule = createComposeRule()
     private val pressed = mutableListOf<String>()
     private val actions = object : PillActions {
-        override fun toggleListening() { pressed += "listen" }
+        override fun tapMicrophone() { pressed += "listen" }
+        override fun holdMicrophone() { pressed += "hold" }
         override fun stop() { pressed += "stop" }
         override fun close() { pressed += "close" }
         override fun decide(isAllowed: Boolean) { pressed += "allow $isAllowed" }
@@ -51,6 +53,8 @@ class LooksTest {
 
     private val states = listOf(
         PillState(isListening = true),
+        PillState(talkHint = "Hold the mic to talk"),
+        PillState(passing = "I’ll be home by seven"),
         PillState(isListening = true, words = "Message Mom that I’ll be"),
         PillState(Phase.Working("Thinking"), isThinking = true, isListening = true, request = "Message Mom that I’ll be late"),
         PillState(Phase.Working("Tapping New chat"), isListening = true, request = "Message Mom that I’ll be late"),
@@ -60,27 +64,34 @@ class LooksTest {
         PillState(Phase.Finished("I couldn’t find a way to continue. Try giving me a little more detail.", false)),
     )
 
-    @Test @Config(qualifiers = "w360dp-h900dp-xxhdpi") fun pill() {
+    @Test @Config(qualifiers = "w360dp-h1060dp-xxhdpi") fun pill() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            Column(Modifier.background(Color(0xFFB9C4D0)).padding(10.dp), Arrangement.spacedBy(10.dp)) { for (state in states) Pill(state, { 0.6f }, false, {}, actions) }
+            Column(Modifier.background(Color(0xFFB9C4D0)).padding(glowRoom), Arrangement.spacedBy(glowRoom)) { for (state in states) Pill(state, ::voice, false, {}, actions) }
         }
         save("pill")
     }
 
+    /** Syllables rather than one steady tone, so the hills travel the way they do in use. */
+    private fun voice() = (0.45f + 0.4f * kotlin.math.sin(rule.mainClock.currentTime / 55f)).coerceIn(0f, 1f)
+
     @Test fun buttonsDoWhatTheySay() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Column { Pill(states[4], { 0f }, false, {}, actions) } }
+        rule.setContent { Column { Pill(states[6], { 0f }, false, {}, actions) } }
         rule.mainClock.advanceTimeBy(500)
         for (name in listOf("Allow", "Don’t allow")) rule.onNodeWithText(name).performClick()
         rule.onNodeWithContentDescription("Stop").performClick()
-        assertEquals(listOf("allow true", "allow false", "stop"), pressed)
+        rule.onNodeWithContentDescription("Stop listening").performTouchInput { down(center); advanceEventTime(60); up() }
+        rule.onNodeWithContentDescription("Stop listening").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("Stop listening").performTouchInput { up() }
+        assertEquals(listOf("allow true", "allow false", "stop", "listen", "hold"), pressed)
     }
 
-    private fun settings(name: String) {
+    private fun settings(name: String, page: Page? = null) {
         rule.mainClock.autoAdvance = false
         val app = ApplicationProvider.getApplicationContext<SpaceleapApp>()
-        rule.setContent { SpaceleapTheme { SettingsScreen(app.assistant, 0, object : SettingsLinks {
+        rule.setContent { SpaceleapTheme { SettingsScreen(app.assistant, 0, page, {}, object : SettingsLinks {
             override fun askForMicrophone() = Unit
             override fun openAccessibility() = Unit
             override fun openAssistantChoice() = Unit
@@ -89,6 +100,10 @@ class LooksTest {
         save(name)
     }
 
-    @Test @Config(qualifiers = "w360dp-h1700dp-xxhdpi") fun settingsByDay() = settings("settings-day")
-    @Test @Config(qualifiers = "w360dp-h1700dp-night-xxhdpi") fun settingsByNight() = settings("settings-night")
+    @Test @Config(qualifiers = "w360dp-h1240dp-xxhdpi") fun home() = settings("settings")
+    @Test @Config(qualifiers = "w360dp-h1240dp-xxhdpi") fun general() = settings("settings-general", Page.GENERAL)
+    @Test @Config(qualifiers = "w360dp-h1700dp-night-xxhdpi") fun voicePage() = settings("settings-voice", Page.VOICE)
+    @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun model() = settings("settings-model", Page.MODEL)
+    @Test @Config(qualifiers = "w360dp-h780dp-xxhdpi") fun control() = settings("settings-control", Page.CONTROL)
+    @Test @Config(qualifiers = "w360dp-h1000dp-xxhdpi") fun privacy() = settings("settings-privacy", Page.PRIVACY)
 }

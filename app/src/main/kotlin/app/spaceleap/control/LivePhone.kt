@@ -153,8 +153,9 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
     }
 
     private suspend fun tap(kind: TapKind, target: Target, snapshot: Snapshot, space: CoordinateSpace) {
+        service.pointAt(place(target, snapshot, space))
+        // The screen may have moved while the pointer was on its way.
         val point = place(target, snapshot, space)
-        service.showTap(point)
         // Pressing the control itself can't miss. A touch is for everything else.
         val node = (target as? Target.Element)?.let { node(it.id) }
         val isDone = when (kind) {
@@ -260,7 +261,7 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
 
     private suspend fun focus(node: AccessibilityNodeInfo) {
         if (node.isFocused) return
-        service.showTap(node.frame().center)
+        service.pointAt(node.frame().center)
         if (!node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         // Search boxes often open a new screen with the real field on it.
         withTimeoutOrNull(1200) { while (front()?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable != true) delay(40) }

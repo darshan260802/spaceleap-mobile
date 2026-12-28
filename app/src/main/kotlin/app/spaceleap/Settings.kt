@@ -1,12 +1,15 @@
 package app.spaceleap
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import app.spaceleap.core.Patience
 import app.spaceleap.core.ProviderConfig
 import app.spaceleap.core.ProviderKind
+import app.spaceleap.core.WakePhrase
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -16,6 +19,18 @@ enum class Connection(val title: String) {
     val secret get() = "api-key-$name"
 }
 
+// `word` is what a setting is called in commands, so it can be changed by asking.
+
+enum class Opening(val word: String, val title: String) {
+    LISTENS("listen", "Listen right away"), WAITS("push-to-talk", "Wait until I hold the microphone"), TYPES("type", "Let me type")
+}
+
+enum class TalkKey(val word: String, val title: String, val code: Int?) {
+    OFF("off", "Off", null), VOLUME_DOWN("volume-down", "Volume down", KeyEvent.KEYCODE_VOLUME_DOWN), VOLUME_UP("volume-up", "Volume up", KeyEvent.KEYCODE_VOLUME_UP)
+}
+
+enum class PointerSpeed(val word: String, val title: String, val milliseconds: Long) { INSTANT("instant", "Instant", 0), FAST("fast", "Fast", 120), RELAXED("relaxed", "Relaxed", 400) }
+
 @Serializable
 data class Settings(
     val connection: Connection = Connection.CHATGPT,
@@ -23,6 +38,12 @@ data class Settings(
     val openAi: ProviderConfig = ProviderConfig(ProviderKind.RESPONSES),
     val anthropic: ProviderConfig = ProviderConfig(ProviderKind.ANTHROPIC),
     val customInstructions: String = "",
+
+    val opening: Opening = Opening.LISTENS,
+    /** Holding this key talks from any app. Off at first, because it changes what the key does. */
+    val talkKey: TalkKey = TalkKey.OFF,
+    /** How long to wait after the user goes quiet. */
+    val pace: Patience = Patience.NATURAL,
     /** A language tag such as "en-IN". Empty follows the phone. */
     val language: String = "",
     /** Speech stays on the phone when it can. */
@@ -30,11 +51,27 @@ data class Settings(
     /** Goes on listening while it works, so "Stop" and corrections are heard. */
     val keepsListening: Boolean = true,
     val speaksReplies: Boolean = false,
+    /** Off at first: any voice nearby could give it. */
+    val approvesByVoice: Boolean = false,
+    /** Listen for a phrase that opens Spaceleap. */
+    val wakes: Boolean = false,
+    val wakePhrase: String = "Hey buddy",
+    /** How the recogniser wrote the phrase when it was recorded. Empty until then, and until then it can't be used. */
+    val wakeHeard: List<String> = emptyList(),
+
+    /** Shows a golden pointer where it taps. */
+    val showsPointer: Boolean = true,
+    val pointerSpeed: PointerSpeed = PointerSpeed.FAST,
+    /** Where the user put the pill: the middle of its first line, from 0 at the top of the screen to 1 at the bottom. Null for the usual place. */
+    val barPlace: Float? = null,
     /** Password managers and authenticators. */
     val blockedApps: Set<String> = setOf(
         "com.agilebits.onepassword", "com.onepassword.android", "com.x8bit.bitwarden", "com.lastpass.lpandroid", "com.dashlane", "com.samsung.android.samsungpass",
         "com.google.android.apps.authenticator2", "com.azure.authenticator", "com.authy.authy",
     ),
+
+    val checksUpdates: Boolean = true,
+    val updatesCheckedAt: Long = 0,
 ) {
     val provider get() = when (connection) { Connection.CHATGPT -> chatGpt; Connection.OPENAI -> openAi; Connection.ANTHROPIC -> anthropic }
 
@@ -43,6 +80,9 @@ data class Settings(
         Connection.OPENAI -> copy(openAi = provider)
         Connection.ANTHROPIC -> copy(anthropic = provider)
     }
+
+    /** Every way the phrase may be written down. Empty while it isn't ready to be used. */
+    val wakePhrases get() = if (wakes && wakeHeard.isNotEmpty() && WakePhrase.problem(wakePhrase) == null) wakeHeard + wakePhrase else emptyList()
 }
 
 class SettingsStore(context: Context) {

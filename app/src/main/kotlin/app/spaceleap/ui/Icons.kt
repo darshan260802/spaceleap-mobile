@@ -16,6 +16,12 @@ object Icons {
     val Send = icon("M12 19V5.500M6 11.200l6-6 6 6")
     val Check = icon("M5.500 12.500l4.300 4.300L18.500 7.500")
     val Next = icon("M9.500 6l6 6-6 6")
+    val Back = icon("M14.500 5.500l-6.500 6.500 6.500 6.500")
+    val Sliders = icon("M4 8h8.500M17.500 8h2.500M4 16h2.500M11.500 16h8.500M15 5.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5zM9 13.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5z")
+    val Voice = icon("M4 10.500v3M8 7.500v9M12 4.500v15M16 8.500v7M20 10.500v3")
+    val Spark = icon("M12 3.500c.6 5.200 3.300 7.900 8.500 8.500c-5.200.6-7.900 3.300-8.500 8.500c-.6-5.200-3.300-7.900-8.500-8.500c5.200-.6 7.900-3.300 8.500-8.500z")
+    val Pointer = icon("M5 4.500l14.500 6.200-6 2.300-2.300 6.200z")
+    val Shield = icon("M12 3.500l7 2.800v5.200c0 4.300-2.800 7.500-7 9c-4.200-1.500-7-4.700-7-9V6.300zM9 11.800l2.200 2.200 4-4.200")
     val Stop = icon("M8 8h8v8H8z", isFilled = true)
 
     private fun icon(path: String, isFilled: Boolean = false) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

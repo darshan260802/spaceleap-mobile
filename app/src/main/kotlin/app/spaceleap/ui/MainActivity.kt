@@ -1,6 +1,7 @@
 package app.spaceleap.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
@@ -10,7 +11,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import app.spaceleap.assistant
@@ -19,6 +23,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     /** Goes up on every return, because Android sends no notice when a permission changes. */
     private val visits = mutableIntStateOf(0)
+    /** Null shows the list of pages. */
+    private var page by mutableStateOf<Page?>(null)
     private val permissions = registerForActivityResult(RequestMultiplePermissions()) { granted ->
         visits.intValue += 1
         // After two refusals Android stops asking, and only its own page can change it.
@@ -27,8 +33,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = Page.of(savedInstanceState?.getString(PAGE) ?: intent.getStringExtra(PAGE))
         enableEdgeToEdge()
-        setContent { SpaceleapTheme { SettingsScreen(assistant, visits.intValue, links) } }
+        setContent { SpaceleapTheme { SettingsScreen(assistant, visits.intValue, page, { page = it }, links) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        page = Page.of(intent.getStringExtra(PAGE))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PAGE, page?.word)
     }
 
     override fun onResume() {
@@ -38,6 +55,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { if (assistant.planModels.isEmpty()) assistant.loadModels() }
     }
 
+    override fun onStop() {
+        super.onStop()
+        assistant.cancelRecording()
+    }
+
     private fun openAppInfo() = startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
 
     private val links = object : SettingsLinks {
@@ -45,6 +67,13 @@ class MainActivity : ComponentActivity() {
         override fun openAccessibility() = startActivity(Intent(ACTION_ACCESSIBILITY_SETTINGS))
         override fun openAssistantChoice() = startActivity(Intent(ACTION_VOICE_INPUT_SETTINGS))
         override fun openAppInfo() = this@MainActivity.openAppInfo()
+    }
+
+    companion object {
+        private const val PAGE = "page"
+
+        /** `page` is a page's name in commands, such as "voice". Without one, the list of pages opens. */
+        fun intent(context: Context, page: String? = null): Intent = Intent(context, MainActivity::class.java).putExtra(PAGE, page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
 
