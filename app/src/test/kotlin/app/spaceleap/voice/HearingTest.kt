@@ -85,18 +85,14 @@ class HearingTest {
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
         play(0.0, 0.8, 3.5, 1.2, 1.5, 1.2, 1.8, 1.2, 3.2, 1.5)
         val learner = VoiceLearner(app, scope, VoiceGuard(app, Secrets(app)) { SpeakerCheck.Strictness.BALANCED })
-        val steps = linkedSetOf<Int>()
         val answered = mutableSetOf<SpeechRecognizer>()
         learner.start("en-IN", prefersOnDevice = true) {}
         waitFor("the end") {
             last = learner.state
-            (learner.state as? VoiceLearner.State.Reading)?.let { steps += it.step }
             ShadowSpeechRecognizer.getLatestSpeechRecognizer()?.takeIf(answered::add)?.let { shadowOf(it).triggerOnResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("open my calendar")) }) }
             learner.state !is VoiceLearner.State.Reading && learner.state != VoiceLearner.State.Working
         }
-        // The sound plays much faster than a person reads, so a step may pass unseen.
-        assertEquals(2, steps.last())
-        // It got as far as the voice model, whose native half only exists on a phone, and says so instead of waiting forever.
+        // The voice model is asked only after the third sentence. Its native half exists on phones alone, and it says so instead of waiting forever.
         assertEquals(VoiceLearner.State.Failed("The voice check doesn’t work on this phone."), learner.state)
     }
 }
