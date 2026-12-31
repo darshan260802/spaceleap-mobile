@@ -37,6 +37,15 @@
 - 0.1.1: listens for the held Home button itself, and the pill stays above the navigation bar and another app's keyboard. All three seen working on the
   emulator with three buttons (`hw.mainKeys=no`), where Android didn't pass the hold on either. Waiting for the user.
 
+## Seen working on the emulator (0.3.0 release build, 2026-12-31)
+Updating from 0.2.0 keeps settings, Accessibility and the assistant role, and shows the setup once. The bar's window keeps one size while the bar grows, and only the
+bar takes touches. Holding the shield too briefly does nothing; a full hold allows the waiting step and the next one; its own protections still ask. Pointing at a
+row, tic tac toe without the model, the bar staying open for a board. The natural voice loads and plays in the release build.
+- NOT seen: drawing over the screen with JavaScriptSandbox. Its process crashes on the emulator before running anything, and Android's own WebView shell dies there
+  too. The script runs in Node and the drawing of its shapes is tested. Ask the user for "Draw a giraffe" on the S23.
+- NOT seen: strokes in a drawing app, downloading the voices from inside the app, anything with speech (talking over replies, stop, consent in own words).
+- In `dumpsys input`, ignore everything after "last ANR": it is history and looks like a leftover window. Type into the bar only once it rests.
+
 ## Seen working on the emulator (0.2.0 release build, 2026-12-28)
 Updating from 0.1.1 keeps settings, Accessibility and the signature. Carrying the bar up, reopening there, two taps to put it back. "Open your voice settings"
 without the model. Changing its own settings, with approval for approving by voice. The golden pointer on the row it taps. Holding Volume down over another app opens

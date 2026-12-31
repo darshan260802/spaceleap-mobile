@@ -143,7 +143,7 @@ internal class InkArt(private val scope: DrawScope, private val measurer: TextMe
     private fun grid(frame: Rect, grid: InkItem.Shape.Grid, age: Double, fade: Float) = with(scope) {
         val grown = grown(age)
         val area = frame.toCompose()
-        card(area.inflate(dp(14.0)), dp(24.0), 0.86f * grown * fade)
+        card(area.inflate(dp(14.0)), dp(24.0), 0.95f * grown * fade)
         val wide = area.width / grid.columns; val tall = area.height / grid.rows
         val lines = (1 until grid.columns).map { Offset(area.left + it * wide, area.top) to Offset(area.left + it * wide, area.bottom) } + (1 until grid.rows).map { Offset(area.left, area.top + it * tall) to Offset(area.right, area.top + it * tall) }
         for ((from, to) in lines) drawLine(Color.White.copy(alpha = 0.34f * fade), from, from + (to - from) * grown, dp(2.5), StrokeCap.Round)
