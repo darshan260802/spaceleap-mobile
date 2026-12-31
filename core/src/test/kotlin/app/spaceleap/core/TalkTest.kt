@@ -102,6 +102,21 @@ class TalkTest {
         assertEquals(SpokenQueue.Next.NOW, queue.add("Which one?", reply))
     }
 
+    /** The natural voice once read "$128" as "$20". */
+    @Test fun `amounts are written out for the voice`() {
+        for ((text, said) in listOf(
+            "It’s only $128." to "It’s only one hundred twenty-eight dollars.",
+            "The total is ₹1,240, with ₹189 of tax." to "The total is one thousand two hundred forty rupees, with one hundred eighty-nine rupees of tax.",
+            "₹1,24,000 or $1,240,000" to "one lakh twenty-four thousand rupees or one million two hundred forty thousand dollars",
+            "That is $9.50, not $1." to "That is nine dollars fifty, not one dollar.",
+            "Battery at 45%, up 2.5%." to "Battery at forty-five percent, up two point five percent.",
+            "You have 1,532 unread mails and 700 more." to "You have one thousand five hundred thirty-two unread mails and seven hundred more.",
+            "At 4:10 PM on 5 January 2027, flight AI302, call 9876543210, code 0471, version 1.14.2." to "At 4:10 PM on 5 January 2027, flight AI302, call 9876543210, code 0471, version 1.14.2.",
+        )) assertEquals(said, SpokenNumbers.written(text, "en"))
+        assertEquals("कुल एक हज़ार दो सौ चालीस रुपये", SpokenNumbers.written("कुल ₹1,240", "hi"))
+        assertEquals("Das sind 1240 Euro", SpokenNumbers.written("Das sind €1,240", "de"))
+    }
+
     @Test fun `the setup is shown once and goes on where it was`() {
         val fresh = SetupProgress()
         assertEquals(SetupStep.PERMISSIONS, fresh.start)

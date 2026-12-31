@@ -10,11 +10,11 @@
 - Native Kotlin and Compose, Android 14 (API 34) or later. Speed and reliable access to system services come first.
 - `isAccessibilityTool` stays false. It is for disability tools, and claiming it would be untrue.
 - Speech keeps to the phone's recogniser. The Cohere engine is unconfirmed on Android.
-- Same look as the Mac app: black, white and silver, with the gold planet as the only colour, and one line for every state.
+- Same look as the Mac app: black, white and silver, orange for the character and what it draws, gold for "allows everything", and one line for every state.
 - The signing key is never committed (the repository is public). Without it an update can't install over an older copy.
 
 ## Keeping up with the Mac app (asked 2026-12-28: "integrate the updates, including the UI and everything")
-Last Mac version brought over: 1.5.0, plus everything in 1.6.0 (commit 8aa22bf) except Claude Code. Next time, compare from there.
+Last Mac version brought over: 1.14.2 (commit 8e67863), except what is listed under 2026-12-31 as not possible. Next time, compare from there.
 - Claude Code is skipped (user, 2026-12-28): it is a program for Mac, Windows and Linux (npm lists no Android build), and an Android app can't start
   another app's program. 1.6.0 changes nothing else. How its parts became Android's (0.2.0):
 - Straight ports: Patience (time to think), Addressed (talk nearby), WordRules, Own (its own settings), refusals looked at twice, approval by voice, fewer pictures.
@@ -32,13 +32,15 @@ Compared with Mac 1.14.2 (commit 8e67863). "Hold to allow everything" is the shi
 - B: memory by meaning, "Stop" however it is shouted, yes or no in the user's own words, spoken replies that can be talked over, drawing with an app's own brush,
   time limit for thinking, "Last heard", staying awake, setup step by step.
 - C: showing where something is, teaching step by step, boards and games, drawing over the screen, shortcuts it found.
-- Not possible or not taken: the natural voices (Phonon, ZONOS, Supertonic) are Mac programs, so replies use the phone's own voices. Voice recognition of the
-  user needs the raw sound. Claude Code stays a computer program. Escape twice became Volume down twice.
+- Natural voices: of the Mac's three, Supertonic 3 also runs on a phone (ONNX Runtime, fetched on request, pinned and checked). It has Hindi but no Gujarati, which
+  uses the phone's own voice. Phonon and ZONOS are Mac programs.
+- Not possible: recognising the user's voice (needs the raw sound) and Claude Code (a computer program). Escape twice became Volume down twice, off at first.
+- The user repeated on the same day: "Latest is 1.14.2 include everything".
 
 ## Phases
 1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections. Built as 0.1.0 on 2026-12-27. Works on the S23, except holding Home (0.1.1, not heard back).
 2. Voice in depth: Hindi and Gujarati mixed with English, checked on the S23.
-3. Drawing, pointing, teaching, learned tasks, "only my voice".
+3. Drawing, pointing, teaching, learned tasks, memory, spoken replies. Built as 0.3.0 on 2026-12-31. "Only my voice" stays out.
 
 ## Preferences (carried over from the Mac app)
 - Voice is the main way in; typing is second. Minimal, native-looking, production quality.

@@ -1,8 +1,10 @@
 package app.spaceleap.ui
 
+import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 // What every settings page is built from.
 
@@ -100,6 +105,16 @@ internal val quiet @Composable get() = MaterialTheme.colorScheme.onSurfaceVarian
         singleLine = !isLong, minLines = if (isLong) 3 else 1, shape = RoundedCornerShape(16.dp), visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (isSecret) KeyboardType.Password else keyboard, autoCorrectEnabled = isLong))
 }
+
+/** Keeps the clock and the phone's other symbols readable: light over the character's sky, and as usual elsewhere. */
+@Composable internal fun StatusSymbols(isOverSky: Boolean) {
+    val view = LocalView.current
+    val isLight = isOverSky || isSystemInDarkTheme()
+    SideEffect { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !isLight } }
+}
+
+/** How far the sky reaches, nearly. */
+internal val skyHeight = 220.dp
 
 /** A round button with only a symbol, such as the way back. */
 @Composable internal fun SymbolButton(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) =

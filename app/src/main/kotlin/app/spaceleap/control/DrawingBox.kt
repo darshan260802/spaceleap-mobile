@@ -23,7 +23,7 @@ class DrawingBox(private val context: Context) {
         return sandbox.use {
             val limits = IsolateStartupParameters().apply { if (sandbox.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_ISOLATE_MAX_HEAP_SIZE)) maxHeapSizeBytes = 64L shl 20 }
             sandbox.createIsolate(limits).use { isolate ->
-                try { withTimeoutOrNull(3000) { isolate.evaluateJavaScriptAsync(script).await() } } catch (error: CancellationException) { throw error } catch (error: Exception) { """{"error":"the program stopped"}""" }
+                try { withTimeoutOrNull(5000) { isolate.evaluateJavaScriptAsync(script).await() } } catch (error: CancellationException) { throw error } catch (_: Exception) { """{"error":"the program stopped"}""" }
             }
         } ?: """{"error":"the program took too long. Use fewer shapes"}"""
     }

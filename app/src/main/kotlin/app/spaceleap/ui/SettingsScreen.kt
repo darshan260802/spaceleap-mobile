@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,13 +67,15 @@ enum class Page(val word: String, val title: String, val about: String, internal
     // Read again on every visit, because the permissions are given elsewhere.
     val steps = remember(visits, assistant.hasControl) { listOf(assistant.hasMicrophone, assistant.hasControl, assistant.isDefaultAssistant) }
     if (setup != null) return SetupScreen(assistant, steps, links, setup, endSetup)
+    val home = rememberScrollState()
+    StatusSymbols(isOverSky = page == null && home.value < with(LocalDensity.current) { skyHeight.toPx() })
     BackHandler(page != null) { go(null) }
     AnimatedContent(page, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), transitionSpec = {
         // Deeper comes in from the right and goes back there, as in the phone's own settings.
         val way = if (targetState != null) 1 else -1
         (slideInHorizontally { way * it / 6 } + fadeIn()) togetherWith (slideOutHorizontally { -way * it / 6 } + fadeOut())
     }, label = "page") { shown ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(if (shown == null) home else rememberScrollState()).imePadding().navigationBarsPadding()) {
             if (shown == null) Home(assistant, steps, go, links) else {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp, 12.dp, 20.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     SymbolButton("Back", Icons.Back) { go(null) }

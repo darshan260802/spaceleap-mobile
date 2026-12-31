@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,13 +52,15 @@ import app.spaceleap.core.SetupStep
     var step by remember { mutableStateOf(start) }
     fun go(to: SetupStep) { step = to; assistant.change { it.copy(setup = it.setup.reached(to)) } }
     val all = SetupStep.entries
+    val places = remember { all.map { ScrollState(0) } }
+    StatusSymbols(isOverSky = places[step.ordinal].value < with(LocalDensity.current) { skyHeight.toPx() })
     BackHandler(step.ordinal > 0) { go(all[step.ordinal - 1]) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         AnimatedContent(step, Modifier.weight(1f), transitionSpec = {
             val way = if (targetState > initialState) 1 else -1
             (slideInHorizontally { way * it / 6 } + fadeIn()) togetherWith (slideOutHorizontally { -way * it / 6 } + fadeOut())
         }, label = "step") { shown ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().verticalScroll(places[shown.ordinal])) {
                 Top(shown)
                 Cards { Content(shown, assistant, steps, links) { go(it) } }
             }

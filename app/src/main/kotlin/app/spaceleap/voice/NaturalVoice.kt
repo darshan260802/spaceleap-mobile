@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.spaceleap.core.SpokenNumbers
 import app.spaceleap.providers.Http
 import java.io.File
 import java.io.IOException
@@ -146,7 +147,7 @@ class NaturalVoice(private val scope: CoroutineScope, private val pack: VoicePac
                     launch(thread) {
                         val model = ready()
                         out.rate = model.rate
-                        for (piece in Supertonic.pieces(text)) made.send(model.speak(piece, language.language, voice, speed) { isActive } ?: break)
+                        for (piece in Supertonic.pieces(SpokenNumbers.written(text, language.language))) made.send(model.speak(piece, language.language, voice, speed) { isActive } ?: break)
                         made.close()
                     }
                     withContext(Dispatchers.IO) { for (samples in made) out.play(samples); out.drain() }

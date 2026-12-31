@@ -123,6 +123,9 @@ class Ink(private val service: AccessibilityService, private val scope: Coroutin
         leave { it.name == name }
     }
 
+    /** A board or a picture is up, which stays until the user is done with it. */
+    val hasLasting get() = items.any { it.lasts && it.leaving == null }
+
     fun clear() = leave { true }
 
     /** For a new request, or once something is really tapped: what only pointed something out has done its job. Boards and pictures stay. */

@@ -285,10 +285,14 @@ class Assistant(private val app: Application) {
         closeSoon()
     }
 
-    /** Closes by itself when nobody has needed it for a while. */
+    /** Closes by itself when nobody has needed it for a while. A game or a drawing would go with it, so those keep it open. */
     private fun closeSoon() {
         goodbye?.cancel()
-        goodbye = scope.launch { delay(45_000); if (!phase.isRunning && talk == Talk.NONE && !speaker.isSpeaking) close() }
+        goodbye = scope.launch {
+            delay(45_000)
+            while (ControlService.instance?.ink?.hasLasting == true) delay(5000)
+            if (!phase.isRunning && talk == Talk.NONE && !speaker.isSpeaking) close()
+        }
     }
 
     /** The microphone would only hear the keys, and the pill mustn't close under the user's fingers. */
@@ -306,7 +310,7 @@ class Assistant(private val app: Application) {
         silences += 1
         if (silences < 2) return true
         // A result stays up to be read. Without one there is nothing left to show.
-        if (phase is Phase.Idle && hint == null) scope.launch { if (!phase.isRunning) close() } else { listener.stop(); closeSoon() }
+        if (phase is Phase.Idle && hint == null && ControlService.instance?.ink?.hasLasting != true) scope.launch { if (!phase.isRunning) close() } else { listener.stop(); closeSoon() }
         return false
     }
 

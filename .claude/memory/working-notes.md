@@ -18,6 +18,13 @@
 - `input keyevent` skips the accessibility key filter, so it proves nothing about Volume down. Write the events to the keyboard's /dev/input device, both in
   one write for a short press. Screenshots take seconds: a pointer that is missing from one may just have gone already.
 
+- Never let a window follow something that is animated: Android resizes it a step behind the drawing, and it trembles (the user saw it on the approval, 0.2.0).
+  The window keeps one size, touches are limited with `setTouchableRegion`, and only one modifier animates the size. `questionOpensSmoothly` checks it.
+- The release build renames classes. Libraries with a native half need a keep rule (`proguard-rules.pro`), and only a release build shows the mistake.
+- The natural voice reads "$128" as "$20" and "1,240" as "1,040" (heard with Whisper). `SpokenNumbers` writes amounts out first. Check any new voice that way.
+- `android.icu.text.RuleBasedNumberFormat` exists on the phone but isn't public.
+- For the emulator build with `-Pemulator`. The APK for phones must be built without it, or it grows by 20 MB.
+
 ## Not checked yet
 - On the S23: Samsung's keyboard, speed, battery, Hindi and Gujarati speech, longer tasks.
 - Which connection the user chose, so whether ChatGPT sign-in works on a phone.
