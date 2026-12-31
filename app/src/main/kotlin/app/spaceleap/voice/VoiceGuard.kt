@@ -40,9 +40,12 @@ class VoiceGuard(private val context: Context, private val secrets: Secrets, pri
 
     private fun describe(samples: FloatArray): FloatArray? {
         val features = VoiceFeatures.of(samples) ?: return null
-        return OnnxTensor.createTensor(environment, FloatBuffer.wrap(features), longArrayOf(1, features.size / VoiceFeatures.BINS.toLong(), VoiceFeatures.BINS.toLong())).use { input ->
-            model.run(mapOf("x" to input)).use { result -> VoicePrints.unit((result[0] as OnnxTensor).floatBuffer.let { FloatArray(it.remaining()).also(it::get) }) }
-        }
+        return try {
+            OnnxTensor.createTensor(environment, FloatBuffer.wrap(features), longArrayOf(1, features.size / VoiceFeatures.BINS.toLong(), VoiceFeatures.BINS.toLong())).use { input ->
+                model.run(mapOf("x" to input)).use { result -> VoicePrints.unit((result[0] as OnnxTensor).floatBuffer.let { FloatArray(it.remaining()).also(it::get) }) }
+            }
+            // The native half couldn't be loaded.
+        } catch (_: LinkageError) { throw CommandError("The voice check doesn’t work on this phone.") }
     }
 
     /** Whose voice a phrase is in, as far as it was said. */

@@ -126,7 +126,8 @@ class NaturalVoice(private val scope: CoroutineScope, private val pack: VoicePac
         restLater()
     }
 
-    private fun ready() = model ?: Supertonic(pack.folder).also { model = it }
+    /** When the native half can't be loaded, that is a failure like any other, and the phone's own voice speaks. */
+    private fun ready() = model ?: try { Supertonic(pack.folder).also { model = it } } catch (error: LinkageError) { throw IOException(error) }
 
     /** The voice takes several hundred megabytes, so it is given back after a while of silence. */
     private fun restLater() {
