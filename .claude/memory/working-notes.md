@@ -18,6 +18,10 @@
 - `input keyevent` skips the accessibility key filter, so it proves nothing about Volume down. Write the events to the keyboard's /dev/input device, both in
   one write for a short press. Screenshots take seconds: a pointer that is missing from one may just have gone already.
 
+- Before calling something impossible, look at what the app already does. "Android doesn't share the sound" was told to the user while `PhraseEar` was doing it.
+- Voice check: CAM++ zh_en "common advanced" (HF csukuangfj/speaker-embedding-models), without a common voice removed. LibriSpeech test-clean, 29 speakers, separate
+  recordings: equal error 0.1% at 2 s, 0.7% at 1 s, 4% at 0.6 s (the Mac's model: 1.3, 3.5, 7.5). LibriSpeech may have been in its training, so expect less in
+  a real room. The limits in `SpeakerCheck` were tuned on it.
 - Never let a window follow something that is animated: Android resizes it a step behind the drawing, and it trembles (the user saw it on the approval, 0.2.0).
   The window keeps one size, touches are limited with `setTouchableRegion`, and only one modifier animates the size. `questionOpensSmoothly` checks it.
 - The release build renames classes. Libraries with a native half need a keep rule (`proguard-rules.pro`), and only a release build shows the mistake.

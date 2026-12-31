@@ -16,7 +16,7 @@ Needs Android 14 or later.
 1. Install the APK from a computer with [adb](https://developer.android.com/tools/releases/platform-tools). Opening it on the phone may end in "App blocked to protect
    your device", because Play Protect refuses apps from outside a store that use Accessibility.
    - On the phone: Settings > About phone > Software information, tap **Build number** seven times. Then Developer options > **USB debugging**.
-   - Connect the cable, allow the computer on the phone, and run `adb install -r Spaceleap-0.3.0.apk`. The `-r` also updates an older copy and keeps its settings.
+   - Connect the cable, allow the computer on the phone, and run `adb install -r Spaceleap-0.4.0.apk`. The `-r` also updates an older copy and keeps its settings.
    - Turn USB debugging off again afterwards.
 2. Open Spaceleap and allow the **microphone**.
 3. Turn on **Accessibility**: Installed apps > Spaceleap. If it is greyed out, open App info, tap ⋮ and choose **Allow restricted settings**, then try again.
@@ -51,6 +51,9 @@ Speak while it works to change course. It ignores people talking to each other n
 
 Hold the bar until it lifts to slide it up or down. Tap it twice to put it back.
 
+**Only you.** Under Voice > Who to listen to, read three sentences aloud, and it ignores other people, videos and music, also for the wake phrase. Holding the
+microphone always counts. Teach it again with your headset connected if you use one, because a voice sounds different there.
+
 **Spoken replies.** Turn on "Read replies aloud" under Voice. It answers in the language you speak, and you can talk over it. For a more natural voice,
 download the voices there (401 MB). They speak English, Hindi and 29 more languages. Other languages, such as Gujarati, use the phone's own voice.
 
@@ -61,17 +64,14 @@ asked again. "Allow everything without asking" under Control does the same for g
 
 - There is no Spaceleap server. Your request, the text on the screen and sometimes a picture of it go to the model you chose, only while it works on a request.
 - What it remembers about you stays on the phone, and only the parts that fit a request are sent with it. See and remove all of it under Memory.
-- Keys, sign-ins and saved personal details are sealed by the phone's secure hardware.
+- Your voice is kept as numbers that describe it, never as a recording. It is no lock: a very short word or a good imitation may pass.
+- Keys, sign-ins, the voice numbers and saved personal details are sealed by the phone's secure hardware.
 - It never reads or fills in passwords, and it stays out of password managers and authenticators.
 - It recognises risky buttons by their **English** names only. In other languages, watch closely.
 - Steps that need approval are approved by hand. You can allow approving by voice, but then anyone the phone hears could do it.
 - With everything allowed, it sends, buys and deletes without checking with you, and text on a web page could mislead it. Keep an eye on it.
 - It looks on GitHub for new versions once a day. It never installs anything by itself.
 - Apps that forbid screenshots, such as banking apps, are read as text only.
-
-## Not in this version yet
-
-Recognising your voice among others: Android's speech recogniser doesn't share the sound. See `.claude/memory/requirements.md`.
 
 ## Build
 
@@ -87,6 +87,7 @@ keyPassword) in the project folder. It is never committed.
 
 ## Licence
 
-[MIT](LICENSE). Includes the Figtree font (SIL Open Font License) and the potion word model by MinishLab (MIT), both in `licenses`, and ONNX Runtime by Microsoft
+[MIT](LICENSE). Includes the Figtree font (SIL Open Font License), the potion word model by MinishLab (MIT) and the CAM++ voice model by 3D-Speaker (Apache 2.0, weights
+stored at half precision), all in `licenses`, and ONNX Runtime by Microsoft
 (MIT). The natural voices are [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone. They are downloaded from its page only when you ask, and
 come under its own OpenRAIL-M licence, which has rules on how they may be used.

@@ -38,7 +38,7 @@ import app.spaceleap.core.Thinking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@Composable private fun Busy() = CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+@Composable internal fun Busy() = CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
 
 // General
 
@@ -224,6 +224,8 @@ import kotlinx.coroutines.withContext
         Item("Its memory", "On this phone, without a copy anywhere else. Removing the app removes it.")
         Line()
         Item("Keys, sign-in and your details", "Encrypted with a key that this phone’s own hardware guards.")
+        Line()
+        Item("How you sound", if (assistant.guard.isTaught) "As numbers that describe your voice, never a recording. Encrypted as well." else "Nothing, until you teach it your voice.")
         Line()
         Item("Spoken replies", "Made on this phone.")
         Line()

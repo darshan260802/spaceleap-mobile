@@ -38,10 +38,12 @@ import app.spaceleap.core.PromptBuilder
 import app.spaceleap.core.RiskRules
 import app.spaceleap.core.RunnerHooks
 import app.spaceleap.core.SoundAlike
+import app.spaceleap.core.SpeakerCheck
 import app.spaceleap.core.SpokenPieces
 import app.spaceleap.core.SpokenQueue
 import app.spaceleap.core.SpokenRequest
 import app.spaceleap.core.SpokenTidy
+import app.spaceleap.core.Stopping
 import app.spaceleap.core.TalkKeyGate
 import app.spaceleap.core.TaskRunner
 import app.spaceleap.core.Teaching
@@ -55,6 +57,8 @@ import app.spaceleap.voice.NaturalVoice
 import app.spaceleap.voice.PhoneVoice
 import app.spaceleap.voice.PhraseEar
 import app.spaceleap.voice.Speaker
+import app.spaceleap.voice.VoiceGuard
+import app.spaceleap.voice.VoiceLearner
 import app.spaceleap.voice.VoicePack
 import app.spaceleap.voice.WakeRecorder
 import kotlin.time.Duration.Companion.minutes
@@ -89,6 +93,11 @@ class Assistant(private val app: Application) {
     val apps = AppIndex(app)
     val updater = Updater(app, scope, settings)
     val wakeRecorder = WakeRecorder(app, scope)
+    val guard = VoiceGuard(app, secrets) { settings.now.strictness }
+    val learner = VoiceLearner(app, scope, guard)
+    /** It listens to the user's voice only. */
+    private val knowsVoice get() = settings.now.onlyMe && guard.isTaught
+    private val stopping = Stopping()
     val memory = MemoryStore(app, scope, secrets)
     val shortcuts = Shortcuts(app, scope)
     /** Whoever fetched the natural voices wants to hear one. */
@@ -169,7 +178,7 @@ class Assistant(private val app: Application) {
     val listener = Listener(app, scope, object : Listener.Events {
         override fun speechBegan() = this@Assistant.speechBegan()
         override fun hearing(text: String) = this@Assistant.hearing(text)
-        override fun heard(text: String, quietSince: Long) { this@Assistant.quietSince = quietSince; this@Assistant.heard(text) }
+        override fun heard(text: String, quietSince: Long, voice: SpeakerCheck.Result?) { this@Assistant.quietSince = quietSince; this@Assistant.heard(text, voice) }
         override fun hesitated() { silences = 0; actsAt = maxOf(actsAt, SystemClock.uptimeMillis() + 1500); if (talk == Talk.CLOSING) endTalk() else releaseWhenDone() }
         override fun silence() = this@Assistant.silence()
         override fun failed(reason: String) { talk = Talk.NONE; hint = reason; release(); closeSoon() }
@@ -257,7 +266,8 @@ class Assistant(private val app: Application) {
         silences = 0
         goodbye?.cancel()
         aloud.isMicOff = false
-        listener.start(settings.now.language, settings.now.prefersOnDevice, listOf(Brand.NAME) + apps.names)
+        // Whoever holds the microphone is meant, so nobody's voice is checked then.
+        listener.start(settings.now.language, settings.now.prefersOnDevice, listOf(Brand.NAME) + apps.names, guard.takeIf { knowsVoice && talk == Talk.NONE })
     }
 
     fun stopListening() {
@@ -333,7 +343,7 @@ class Assistant(private val app: Application) {
     fun talk(event: TalkKeyGate.Event) {
         when (event) {
             TalkKeyGate.Event.BEGAN -> {
-                if (talk != Talk.NONE || wakeRecorder.isRecording) return
+                if (talk != Talk.NONE || wakeRecorder.isRecording || learner.isRecording) return
                 speaker.stop()
                 wasLive = listener.isOn
                 openedByTalk = !isOpen
@@ -381,11 +391,11 @@ class Assistant(private val app: Application) {
     private fun waitForPhrase() {
         val phrases = settings.now.wakePhrases
         if (phrases.isEmpty()) return ear.stop()
-        if (ear.isOn || listener.isOn || talk != Talk.NONE || wakeRecorder.isRecording || !hasMicrophone || !hasControl || !app.getSystemService(PowerManager::class.java).isInteractive) return
+        if (ear.isOn || listener.isOn || talk != Talk.NONE || wakeRecorder.isRecording || learner.isRecording || !hasMicrophone || !hasControl || !app.getSystemService(PowerManager::class.java).isInteractive) return
         if (!ListeningService.start(app)) return
         wakeProblem = null
         hasHeardPhrase = false
-        ear.start(settings.now.language, phrases)
+        ear.start(settings.now.language, phrases, guard.takeIf { knowsVoice })
     }
 
     private fun overheard(text: String, isFinal: Boolean) {
@@ -414,7 +424,22 @@ class Assistant(private val app: Application) {
         }
     }
 
-    fun cancelRecording() { wakeRecorder.cancel(); waitForPhrase() }
+    fun cancelRecording() { wakeRecorder.cancel(); if (learner.isRecording) learner.cancel(); waitForPhrase() }
+
+    // The user's voice
+
+    fun learnVoice() {
+        listener.stop()
+        ear.stop()
+        wakeRecorder.cancel()
+        // Whoever teaches it their voice wants only that one to count.
+        learner.start(settings.now.language, settings.now.prefersOnDevice) { change { it.copy(onlyMe = true) }; waitForPhrase() }
+    }
+
+    fun forgetVoice(device: String) {
+        guard.forget(device)
+        if (!guard.isTaught) change { it.copy(onlyMe = false) }
+    }
 
     // Reading aloud, and being talked over
 
@@ -506,9 +531,11 @@ class Assistant(private val app: Application) {
         is Phase.Asking -> VoiceIntent.Situation.ASKING
     }
 
-    private fun heard(text: String) {
-        silences = 0
+    /** `voice` is null when nobody checks whose it is. */
+    private fun heard(text: String, voice: SpeakerCheck.Result?) {
         val isDirect = talk != Talk.NONE
+        if (voice != null && !isDirect && !isAccepted(text, voice)) return releaseWhenDone()
+        silences = 0
         when {
             isDirect -> act(text, isDirect = true)
             speaker.isSpeaking -> { heardOverReply(text); releaseWhenDone() }
@@ -516,6 +543,23 @@ class Assistant(private val app: Application) {
             speaker.hasJustSpoken -> if (isEcho(text)) releaseWhenDone() else act(Echo.without(speaker.saying, text, ::latin), isDirect = false)
             else -> act(text, isDirect = false)
         }
+    }
+
+    /** Whether the words may count while it only listens to the user. Somebody else's change nothing, except a "stop" that is insisted on. */
+    private fun isAccepted(text: String, voice: SpeakerCheck.Result): Boolean {
+        val isBusy = phase.isRunning || speaker.isSpeaking
+        if (VoiceIntent.isStop(text, names) && isBusy) {
+            if (stopping.counts(text, voice, isEcho = speaker.isSpeaking && Echo.saysStop(speaker.saying), at = SystemClock.uptimeMillis())) return true
+            note(text, OTHER)
+            tell("Was that you? Say “Stop” again")
+            // A shout can sound like somebody else. Nothing more is done until the user has had time to say it again.
+            runner?.let { asked -> asked.hold(STOP); scope.launch { delay(5000); asked.release(STOP) } }
+            return false
+        }
+        if (voice.verdict != SpeakerCheck.Verdict.STRANGER) return true
+        note(text, OTHER)
+        if (voice.isDoubtful && Addressed.judge(text, phase.isRunning, settings.now.care, isKnown(text), names = names) == Addressed.Verdict.YES) tell("Was that you? Say it again")
+        return false
     }
 
     /** `isDirect` when the words can only have been meant for Spaceleap. */
@@ -909,6 +953,11 @@ class Assistant(private val app: Application) {
         if (now.barPlace != before.barPlace) ControlService.instance?.placePill()
         if (now.allowsEverything != before.allowsEverything) trusts = null
         if (now.replyVoice != before.replyVoice || now.replySpeed != before.replySpeed) speaker.stop()
+        if (now.onlyMe != before.onlyMe) {
+            // It listens in another way from now on.
+            ear.stop()
+            if (listener.isOn && talk == Talk.NONE) { listener.stop(); startListening() } else waitForPhrase()
+        }
         if (now.wakePhrases != before.wakePhrases || now.language != before.language) {
             ear.stop()
             wakeProblem = null
@@ -926,6 +975,8 @@ class Assistant(private val app: Application) {
         const val SAY_IT = "Say “Go ahead” or “Don’t”"
         const val TAP_IT = "Tap Allow to continue"
         const val PASSED = "Not taken as meant for me"
+        const val OTHER = "Didn’t sound like you"
+        const val STOP = "stop"
         val POKED = listOf("Hi! Where to?", "That tickles!", "I’m all yours", "Again? Fine by me")
     }
 }

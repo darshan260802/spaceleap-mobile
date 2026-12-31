@@ -34,6 +34,7 @@ import app.spaceleap.core.MemoryAction
 import app.spaceleap.core.Rect
 import app.spaceleap.core.SetupStep
 import app.spaceleap.core.SketchPart
+import app.spaceleap.voice.VoiceLearner
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -201,6 +202,12 @@ class LooksTest {
             app.assistant.memory.perform(MemoryAction.Learn("send the weekly report", listOf("open Files", "hold the report", "tap Share, Gmail", "send it to Asha")))
             app.assistant.memory.finished("open my report", worked = true, used = emptySet())
         }
+    }
+    @Test @Config(qualifiers = "w360dp-h1300dp-xxhdpi") fun setupPeople() = settings("setup-4", setup = SetupStep.PEOPLE)
+    @Test @Config(qualifiers = "w360dp-h300dp-night-xxhdpi") fun readAloud() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { SpaceleapTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(16.dp)) { Section { ReadAloud(VoiceLearner.State.Reading(1, 0.6f)) {} } } } }
+        save("read-aloud")
     }
     @Test fun setupStart() = settings("setup-1", setup = SetupStep.PERMISSIONS)
     @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun setupEnd() = settings("setup-13", setup = SetupStep.DONE)

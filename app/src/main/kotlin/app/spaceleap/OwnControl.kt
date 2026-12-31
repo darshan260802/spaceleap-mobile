@@ -21,7 +21,9 @@ val Assistant.ownSettings: OwnSettings
     get() {
         val now = settings.now
         fun onOff(name: String, about: String, isOn: Boolean, guarded: Set<String> = emptySet()) = Setting(name, about, if (isOn) "on" else "off", listOf("on", "off"), guarded)
-        return OwnSettings(listOf(
+        // Can't be turned on before there is a voice to compare with. Turning it off lets others in, so that is asked first.
+        val voice = if (guard.isTaught) listOf(onOff("only-my-voice", "Only listen to the user's voice", now.onlyMe, guarded = setOf("off"))) else emptyList()
+        return OwnSettings(voice + listOf(
             Setting("opening", "What happens when it opens: listen is live voice, push-to-talk keeps the microphone off until the user holds it", now.opening.word, Opening.entries.map { it.word }),
             Setting("talk-key", "Key held to talk from any app", now.talkKey.word, TalkKey.entries.map { it.word }),
             Setting("pace", "How long it waits for the user to go on after a pause", now.pace.name.lowercase(), Patience.entries.map { it.name.lowercase() }),
@@ -62,6 +64,7 @@ internal fun Assistant.perform(action: OwnAction): String? {
                     "meant-for-me" -> now.copy(care = Addressed.Care.valueOf(value.uppercase()))
                     "language" -> now.copy(language = if (value == PHONE_LANGUAGE) "" else value)
                     "wake" -> now.copy(wakes = isOn)
+                    "only-my-voice" -> now.copy(onlyMe = isOn)
                     "keep-listening" -> now.copy(keepsListening = isOn)
                     "speak-replies" -> now.copy(speaksReplies = isOn)
                     "speak-when-mic-is-off" -> now.copy(speaksWhenOff = isOn)

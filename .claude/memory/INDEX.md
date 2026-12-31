@@ -5,5 +5,6 @@
 - Code map: `core` (pure Kotlin, tested: commands, runner, prompt, risk, memory, sketch, providers, voice), `app` (Android: assistant, control, voice, providers, ui)
   - Assistant.kt decides what words and touches mean; ModelAccess.kt connects the model and asks it small questions; MemoryStore.kt keeps memory and shortcuts
   - ui: PillWindow (window, touches) > Pill (looks) > Face/FaceAnimator; Ink/InkArt draw over the screen; OwnPointer; SettingsPages, VoicePages, MemoryPage, SetupScreen
-  - voice: Speaker (queue, language) > PhoneVoice or NaturalVoice > Supertonic
+  - voice, hearing: Listener (Android's recogniser alone) or GuardedEar (own microphone, VoiceGuard checks whose voice); PhraseEar waits for the wake phrase
+  - voice, speaking: Speaker (queue, language) > PhoneVoice or NaturalVoice > Supertonic
 - Source of behaviour: the Mac app, repo darshan260802/spaceleap. Its .claude/memory/requirements.md holds findings about models and voice.

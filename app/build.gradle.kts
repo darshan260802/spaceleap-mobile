@@ -17,8 +17,8 @@ android {
         applicationId = "app.spaceleap.mobile"
         minSdk = 34
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         // Every phone with Android 14 has this one. `-Pemulator` adds the one emulators on a computer need, and 20 MB.
         ndk { abiFilters += listOfNotNull("arm64-v8a", "x86_64".takeIf { providers.gradleProperty("emulator").isPresent }) }
     }

@@ -34,13 +34,16 @@ Compared with Mac 1.14.2 (commit 8e67863). "Hold to allow everything" is the shi
 - C: showing where something is, teaching step by step, boards and games, drawing over the screen, shortcuts it found.
 - Natural voices: of the Mac's three, Supertonic 3 also runs on a phone (ONNX Runtime, fetched on request, pinned and checked). It has Hindi but no Gujarati, which
   uses the phone's own voice. Phonon and ZONOS are Mac programs.
-- Not possible: recognising the user's voice (needs the raw sound) and Claude Code (a computer program). Escape twice became Volume down twice, off at first.
+- Not possible: Claude Code (a computer program). Escape twice became Volume down twice, off at first.
+- "Only listen to me" was first left out with a wrong reason, and the user asked for it the same day ("Havent you added recognise me ?"). Built as 0.4.0: our own
+  microphone feeds the recogniser (EXTRA_AUDIO_SOURCE, as the wake phrase does) and the voice check. Differs from the Mac: a phrase two people share is judged
+  as a whole instead of being cut into pieces.
 - The user repeated on the same day: "Latest is 1.14.2 include everything".
 
 ## Phases
 1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections. Built as 0.1.0 on 2026-12-27. Works on the S23, except holding Home (0.1.1, not heard back).
 2. Voice in depth: Hindi and Gujarati mixed with English, checked on the S23.
-3. Drawing, pointing, teaching, learned tasks, memory, spoken replies. Built as 0.3.0 on 2026-12-31. "Only my voice" stays out.
+3. Drawing, pointing, teaching, learned tasks, memory, spoken replies. Built as 0.3.0 on 2026-12-31. "Only listen to me": 0.4.0, same day.
 
 ## Preferences (carried over from the Mac app)
 - Voice is the main way in; typing is second. Minimal, native-looking, production quality.

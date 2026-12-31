@@ -88,7 +88,7 @@ import app.spaceleap.core.SetupStep
         SetupStep.PERMISSIONS -> { Permissions(steps, links); HomeTip() }
         SetupStep.MODEL -> ModelPage(assistant)
         SetupStep.TALKING -> { ListeningSection(assistant); LanguageSection(assistant) }
-        SetupStep.PEOPLE -> { PeopleSection(assistant); VoiceApprovalSection(assistant) }
+        SetupStep.PEOPLE -> { OnlyMeSection(assistant); PeopleSection(assistant); VoiceApprovalSection(assistant) }
         SetupStep.HANDS_FREE -> HandsFreeSection(assistant)
         SetupStep.REPLIES -> RepliesSection(assistant)
         SetupStep.MEMORY -> MemoryPage(assistant)
@@ -123,7 +123,7 @@ private val SetupStep.title get() = when (this) {
     SetupStep.PERMISSIONS -> "Let me see and tap"
     SetupStep.MODEL -> "Choose my AI model"
     SetupStep.TALKING -> "Talk to me"
-    SetupStep.PEOPLE -> "Who I follow"
+    SetupStep.PEOPLE -> "Whose voice I follow"
     SetupStep.HANDS_FREE -> "Open me by voice"
     SetupStep.REPLIES -> "Hear my replies"
     SetupStep.MEMORY -> "What I remember"
@@ -140,7 +140,7 @@ private val SetupStep.about get() = when (this) {
     SetupStep.PERMISSIONS -> "I’m ${Brand.NAME}. I work in your apps while you watch. Android asks you before an app may see the screen, tap or listen, and you can take it back at any time."
     SetupStep.MODEL -> "The AI model does my thinking. It gets your request and what is on your screen, and decides each step. Use a plan you have, or an API key."
     SetupStep.TALKING -> "Just speak, and I start when you pause. Choose whether I listen as soon as I open, only while you hold the microphone, or let you type."
-    SetupStep.PEOPLE -> "I judge whether words were meant for me or for someone in the room. You can also let me take a spoken yes for an answer."
+    SetupStep.PEOPLE -> "I can learn how you sound and ignore everybody else. I also judge whether words were meant for me or for someone in the room."
     SetupStep.HANDS_FREE -> "Say a phrase, such as “Hey buddy”, and I open and listen, without a touch. This is optional."
     SetupStep.REPLIES -> "I can read my replies to you, and you can talk over me. Choose a voice and press Play to hear it."
     SetupStep.MEMORY -> "I can learn what you like and how you want things done, so you don’t have to repeat it. You can remove anything here."

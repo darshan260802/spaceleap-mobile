@@ -11,6 +11,7 @@ import app.spaceleap.core.Patience
 import app.spaceleap.core.ProviderConfig
 import app.spaceleap.core.ProviderKind
 import app.spaceleap.core.SetupProgress
+import app.spaceleap.core.SpeakerCheck
 import app.spaceleap.core.WakePhrase
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -45,6 +46,9 @@ data class Settings(
     val talkKey: TalkKey = TalkKey.OFF,
     /** How long to wait after the user goes quiet. */
     val pace: Patience = Patience.NATURAL,
+    /** Ignore everybody but the user. Only works once their voice was learned. */
+    val onlyMe: Boolean = false,
+    val strictness: SpeakerCheck.Strictness = SpeakerCheck.Strictness.BALANCED,
     /** How sure it must be that words were meant for it and not for somebody in the room. */
     val care: Addressed.Care = Addressed.Care.BALANCED,
     /** A language tag such as "en-IN". Empty follows the phone. */

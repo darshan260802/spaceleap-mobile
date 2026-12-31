@@ -1,8 +1,11 @@
 package app.spaceleap.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,9 +17,13 @@ import app.spaceleap.TalkKey
 import app.spaceleap.core.Addressed
 import app.spaceleap.core.Brand
 import app.spaceleap.core.Patience
+import app.spaceleap.core.SpeakerCheck
 import app.spaceleap.languages
+import app.spaceleap.voice.VoiceLearner
 import app.spaceleap.voice.VoicePack
 import app.spaceleap.voice.WakeRecorder
+import java.text.DateFormat
+import java.util.Date
 
 // Everything about talking. The setup shows the same sections, one at a time.
 
@@ -25,6 +32,7 @@ import app.spaceleap.voice.WakeRecorder
     LanguageSection(assistant)
     RepliesSection(assistant)
     HandsFreeSection(assistant)
+    OnlyMeSection(assistant)
     PeopleSection(assistant)
     VoiceApprovalSection(assistant)
     Section("While ${Brand.NAME} works", note = "People talking to each other nearby don’t disturb the task.") {
@@ -116,6 +124,48 @@ private fun nameOf(voice: String) = if (voice.isEmpty()) "The phone’s own" els
         Line()
         Item("Phrase", if (isReady) "“${now.wakePhrase}”" else "Two or three words, such as “Hey buddy”") { FilledTonalButton(assistant::recordPhrase) { Text(if (isReady) "Change" else "Record") } }
         ((state as? WakeRecorder.State.Failed)?.reason ?: assistant.wakeProblem)?.let { Note(it, Modifier.padding(20.dp, 0.dp, 20.dp, 16.dp), isProblem = true) }
+    }
+}
+
+@Composable internal fun ReadAloud(state: VoiceLearner.State.Reading, cancel: () -> Unit) {
+    Item("Read this aloud", "${state.step + 1} of ${VoiceLearner.SENTENCES.size}") { TextButton(cancel) { Text("Cancel") } }
+    Text("“${VoiceLearner.SENTENCES[state.step]}”", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+    LinearProgressIndicator({ state.progress }, Modifier.fillMaxWidth().padding(20.dp, 18.dp, 20.dp, 8.dp), drawStopIndicator = {})
+    Note(if (state.progress >= 1) "Got it. Finish the sentence and pause." else if (state.isAgain) "Almost. Go on, or read it once more." else "Speak as you normally would.", Modifier.padding(20.dp, 0.dp, 20.dp, 18.dp))
+}
+
+/** Teaching it the user's voice, and whether only that one counts. */
+@Composable internal fun OnlyMeSection(assistant: Assistant) {
+    val now = assistant.settings.now
+    val samples = assistant.guard.profile.samples
+    val isTaught = samples.isNotEmpty()
+    val state = assistant.learner.state
+    Section("Who to listen to", note = "Ignores other people, videos and music, also for the wake phrase. Holding the microphone always counts, and so does a “Stop” that is said twice. " +
+        "Very short words say little about a voice, so one may slip through now and then. Your voice is kept as numbers on this phone, encrypted, and never as a recording.") {
+        when (state) {
+            is VoiceLearner.State.Reading -> { ReadAloud(state, assistant::cancelRecording); return@Section }
+            VoiceLearner.State.Working -> { Item("Learning your voice") { Busy() }; return@Section }
+            else -> Unit
+        }
+        if (isTaught) {
+            Toggle("Only listen to me", null, now.onlyMe) { on -> assistant.change { it.copy(onlyMe = on) } }
+            Line()
+            if (now.onlyMe) {
+                Choices("Voice match", SpeakerCheck.Strictness.entries, now.strictness, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, {
+                    when (it) {
+                        SpeakerCheck.Strictness.RELAXED -> "Knows you with a cold or from across the room. Someone next to you gets through more easily."
+                        SpeakerCheck.Strictness.BALANCED -> "Allows for your voice changing a little."
+                        SpeakerCheck.Strictness.STRICT -> "Best with other people around. It may turn you away when you are further from the phone."
+                    }
+                }) { choice -> assistant.change { it.copy(strictness = choice) } }
+                Line()
+            }
+            for (sample in samples) { Item(sample.name, "Learned ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(sample.created))}") { SymbolButton("Forget ${sample.name}", Icons.Close, tint = quiet) { assistant.forgetVoice(sample.device) } }; Line() }
+        }
+        val problem = (state as? VoiceLearner.State.Failed)?.reason ?: "Allow the microphone first.".takeIf { !assistant.hasMicrophone }
+        Item(if (isTaught) "Improve it, or add a headset" else "Your voice", problem ?: if (isTaught) "Your voice sounds different on each microphone. Connect the headset first, then read the three sentences." else "Read three sentences aloud, about 20 seconds.", isProblem = problem != null) {
+            FilledTonalButton(assistant::learnVoice, enabled = assistant.hasMicrophone) { Text(if (isTaught) "Record" else "Teach") }
+        }
     }
 }
 
