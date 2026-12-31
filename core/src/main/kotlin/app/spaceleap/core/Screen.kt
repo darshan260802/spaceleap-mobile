@@ -82,6 +82,8 @@ data class Snapshot(
     /** The app forbids pictures of itself. */
     val isProtected: Boolean = false,
     val isKeyboardUp: Boolean = false,
+    /** What Spaceleap has drawn over the screen. */
+    val drawings: List<Drawing> = emptyList(),
 ) {
     val site get() = page?.let(Site::name)
     val focused get() = elements.firstOrNull { it.isFocused }

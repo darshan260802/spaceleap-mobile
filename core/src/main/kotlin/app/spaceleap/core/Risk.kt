@@ -14,7 +14,7 @@ class RiskRules(private val blockedApps: Set<String> = emptySet(), private val s
                 val isWeb = command.address.substringBefore("://", "").lowercase() in setOf("http", "https") && hostOf(command.address) != null
                 return if (isWeb) Risk.Safe else Risk.Blocked("Only web links can be opened")
             }
-            is Command.Tap, is Command.Drag, is Command.Scroll, is Command.Type, is Command.Fill, is Command.Key -> Unit
+            is Command.Tap, is Command.Drag, is Command.Scroll, is Command.Type, is Command.Fill, is Command.Key, is Command.Stroke, is Command.Shade -> Unit
             else -> return Risk.Safe
         }
         // Leaving a blocked app is always fine.
@@ -31,6 +31,9 @@ class RiskRules(private val blockedApps: Set<String> = emptySet(), private val s
             is Command.Type -> typing(command.into?.let(snapshot::element) ?: snapshot.focused)
             is Command.Fill -> typing(snapshot.element(command.into))
             is Command.Key -> submit(snapshot)
+            // Where the finger goes down decides what is pressed.
+            is Command.Stroke -> pointer(Target.Spot(command.points[0], "canvas"), snapshot)
+            is Command.Shade -> pointer(Target.Spot(command.corners[0], "canvas"), snapshot)
             else -> Risk.Safe
         }
     }

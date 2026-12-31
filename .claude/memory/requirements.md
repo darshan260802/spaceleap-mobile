@@ -26,6 +26,15 @@ Last Mac version brought over: 1.5.0, plus everything in 1.6.0 (commit 8aa22bf) 
 - Not brought over: hearing from the tone whether somebody has finished (Smart Turn) and telling voices apart. Both need the raw sound, which Android's
   recogniser keeps to itself, and an engine that isn't confirmed on Android. They belong with phase 3's "only my voice".
 
+## Asked 2026-12-31: latest Mac version again, "all possible features including hold to allow everything", and a smooth approval
+Compared with Mac 1.14.2 (commit 8e67863). "Hold to allow everything" is the shield on the bar (1.8.0): held 1.2 s it allows every step until the bar closes.
+- A: one fixed window that never changes size, so the approval buttons no longer jitter. Shield. Orange character (#F2551F) with springs, naps, giggles and a gold moon.
+- B: memory by meaning, "Stop" however it is shouted, yes or no in the user's own words, spoken replies that can be talked over, drawing with an app's own brush,
+  time limit for thinking, "Last heard", staying awake, setup step by step.
+- C: showing where something is, teaching step by step, boards and games, drawing over the screen, shortcuts it found.
+- Not possible or not taken: the natural voices (Phonon, ZONOS, Supertonic) are Mac programs, so replies use the phone's own voices. Voice recognition of the
+  user needs the raw sound. Claude Code stays a computer program. Escape twice became Volume down twice.
+
 ## Phases
 1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections. Built as 0.1.0 on 2026-12-27. Works on the S23, except holding Home (0.1.1, not heard back).
 2. Voice in depth: Hindi and Gujarati mixed with English, checked on the S23.

@@ -32,7 +32,7 @@ data class OwnSettings(
         return setting to (setting.choices.firstOrNull { it.equals(value, ignoreCase = true) } ?: throw CommandError("$name can be ${setting.choices.joinToString(", ")}"))
     }
 
-    companion object { val pages = listOf("general", "voice", "model", "control", "privacy") }
+    companion object { val pages = listOf("general", "voice", "memory", "model", "control", "privacy") }
 }
 
 sealed interface OwnAction {

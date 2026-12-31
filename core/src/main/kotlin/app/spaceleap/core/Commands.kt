@@ -40,6 +40,23 @@ sealed interface Command {
     data object Ignore : Command
     /** Something about Spaceleap itself. */
     data class Own(val action: OwnAction) : Command
+    /** Keeps or drops something for later tasks. */
+    data class Memorize(val action: MemoryAction) : Command
+    /** Personal details to keep, once the user has said yes. */
+    data class Save(val details: List<PersonalDetail>) : Command
+    /** Asks for the values of the saved personal details, or for what is remembered about something. */
+    data class Recall(val words: String?) : Command
+    /** Shows something over the screen, or takes it away. */
+    data class Show(val mark: Mark) : Command
+    data object Clear : Command
+    /** Waits until the user has done the step they were shown. */
+    data object Watch : Command
+    /** The user wants something drawn, which has its own tool. */
+    data object Draw : Command
+    /** One smooth line on the canvas of the app in front, with the tool that is selected there. */
+    data class Stroke(val points: List<Point>) : Command
+    /** Fills the area inside these corners with that tool. `gap` is the distance between its lines. */
+    data class Shade(val corners: List<Point>, val gap: Double) : Command
 
     val targets: List<Target>
         get() = when (this) {
@@ -76,6 +93,14 @@ sealed interface Command {
             is Answer -> text
             is Done -> text
             is Fail -> text
+            is Memorize -> if (action is MemoryAction.Forget) "Forgetting" else "Remembering"
+            is Save -> "Remembering"
+            is Recall -> if (words == null) "Looking up your details" else "Thinking back"
+            is Show -> mark.summary()
+            Clear -> "Clearing"
+            Watch -> "Your turn. I’ll watch."
+            Draw -> "Drawing"
+            is Stroke, is Shade -> "Drawing in ${snapshot.appName}"
             Ignore -> "Ignoring"
             is Own -> when (action) { is OwnAction.Change -> "Changing my settings"; is OwnAction.OpenPage -> "Opening my settings"; OwnAction.Update -> "Looking for a new version" }
         }
@@ -137,11 +162,7 @@ object CommandParser {
             }
             "open" -> Command.Open(text())
             "url" -> Command.Url(text())
-            "look" -> if (tokens.isEmpty()) Command.Look(null) else {
-                val n = numbers(word())
-                if (n == null || n.size != 4 || n[2] <= n[0] || n[3] <= n[1]) throw CommandError("look: use X,Y,X2,Y2")
-                Command.Look(Rect(n[0], n[1], n[2], n[3]))
-            }
+            "look" -> Command.Look(if (tokens.isEmpty()) null else area(word()) ?: throw CommandError("look: use X,Y,X2,Y2"))
             "wait" -> Command.Wait(word().toLongOrNull()?.takeIf { it > 0 }?.coerceAtMost(5000) ?: throw CommandError("wait: use milliseconds"))
             "expect" -> {
                 val kind = word().uppercase()
@@ -153,6 +174,40 @@ object CommandParser {
             "done" -> Command.Done(if (tokens.isEmpty()) "Done" else text())
             "fail" -> Command.Fail(text())
             "ignore" -> Command.Ignore
+            "remember" -> Command.Memorize(MemoryAction.Remember(text(), if (tokens.isEmpty()) "" else text()))
+            "forget" -> Command.Memorize(MemoryAction.Forget(text()))
+            "learn" -> {
+                val task = text()
+                Command.Memorize(MemoryAction.Learn(task, generateSequence { if (tokens.isEmpty()) null else text() }.flatMap { it.split(';', '\n') }.map(String::trim).toList()))
+            }
+            "save" -> Command.Save(PersonalDetail.checked(generateSequence { if (tokens.isEmpty()) null else PersonalDetail(text(), text()) }.toList()))
+            "recall" -> Command.Recall(if (tokens.isEmpty()) null else text())
+            "point", "circle", "box" -> {
+                val shape = Mark.Shape.valueOf(name.uppercase()); val value = word()
+                val place = if (isElement(value)) Mark.Place.Element(value) else Mark.Place.Area(area(value) ?: throw CommandError("$name: use an id, or the edges X,Y,X2,Y2"))
+                Command.Show(Mark.Around(shape, place, text()))
+            }
+            "grid" -> {
+                val size = word().lowercase().split('x').mapNotNull(String::toIntOrNull)
+                if (size.size != 2 || size.any { it !in 1..20 }) throw CommandError("grid: use columns and rows, such as grid 3x3")
+                Command.Show(Mark.Grid(size[0], size[1]))
+            }
+            "write" -> {
+                val (grid, cell) = word().split('.').let { it.first() to it.getOrNull(1)?.toIntOrNull() }
+                Command.Show(Mark.Write(grid, cell ?: throw CommandError("write: use a square such as g1.5"), text().take(12)))
+            }
+            "erase" -> Command.Show(Mark.Erase(word()))
+            "clear" -> Command.Clear
+            "watch" -> Command.Watch
+            // Whatever follows would be guesswork. The drawing tool works positions out.
+            "draw" -> { tokens.clear(); Command.Draw }
+            "stroke", "shade" -> {
+                val gap = if (name == "shade") word().toDoubleOrNull()?.takeIf { it > 0 } ?: throw CommandError("shade: begin with the distance between the lines, such as shade 12 X,Y X,Y X,Y") else 0.0
+                val points = generateSequence { if (tokens.isEmpty()) null else word() }.map { spot -> numbers(spot)?.takeIf { it.size == 2 }?.let { Point(it[0], it[1]) } ?: throw CommandError("$name: use points such as 300,220") }.toList()
+                val least = if (name == "shade") 3 else 2
+                if (points.size !in least..200) throw CommandError("$name: give $least to 200 points as X,Y")
+                if (name == "shade") Command.Shade(points, gap) else Command.Stroke(points)
+            }
             "set" -> Command.Own(OwnAction.Change(word().lowercase(), (if (tokens.firstOrNull()?.isQuoted == true) text() else word()).take(60)))
             "settings" -> Command.Own(OwnAction.OpenPage(tokens.firstOrNull()?.text?.lowercase()?.takeIf(OwnSettings.pages::contains)?.also { tokens.removeFirst() } ?: "general"))
             "update" -> Command.Own(OwnAction.Update)
@@ -163,6 +218,8 @@ object CommandParser {
     }
 
     private fun isElement(value: String) = value.length > 1 && value[0] == 'e' && value.drop(1).all { it in '0'..'9' }
+
+    private fun area(value: String) = numbers(value)?.takeIf { it.size == 4 && it[2] > it[0] && it[3] > it[1] }?.let { (left, top, right, bottom) -> Rect(left, top, right, bottom) }
 
     private fun numbers(value: String): List<Double>? {
         val parts = value.split(",").map { it.toDoubleOrNull()?.takeIf(Double::isFinite) }

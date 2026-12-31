@@ -94,7 +94,7 @@ class ApprovalTest {
 
     @Test fun `approval has to be clear`() {
         for (words in listOf("Allow", "Yes, go ahead", "okay do it", "Send it", "yes send the message", "Go ahead please")) assertEquals(VoiceIntent.Allow, read(words), words)
-        for (words in listOf("yes", "okay", "don't send it", "delete it", "wait, go ahead later")) assertTrue(read(words) != VoiceIntent.Allow, words)
+        for (words in listOf("yes but later", "yesterday", "don't send it", "delete it", "wait, go ahead later")) assertTrue(read(words) != VoiceIntent.Allow, words)
         assertEquals(VoiceIntent.Deny, read("No"))
     }
 }

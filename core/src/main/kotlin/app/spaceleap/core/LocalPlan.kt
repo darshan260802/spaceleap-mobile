@@ -1,6 +1,7 @@
 package app.spaceleap.core
 
 import java.net.URLEncoder
+import kotlinx.serialization.Serializable
 
 /** Steps Spaceleap can take without asking the model. The runner still applies every safety check to each one. */
 data class LocalPlan(
@@ -12,14 +13,24 @@ data class LocalPlan(
     val isOpenEnded: Boolean = false,
     /** Doing it again with more words does no harm, so there is little need to wait for them. */
     val isEasyToRedo: Boolean = false,
+    /** Set when the steps only make sense in a particular app, and when they have to end in one. */
+    val startApp: String? = null,
+    val endApp: String? = null,
+    /** The learned shortcut it came from. */
+    val lessonId: String? = null,
 )
 
-/** A command line in which `e0` stands for the element that best fits `target`, the user's own words. */
-data class Step(val line: String, val target: String? = null) {
+/** A command line in which `e0` stands for an element: the one that best fits `target`, the user's own words, or the only one with this `role` and `label`. */
+@Serializable data class Step(val line: String, val target: String? = null, val role: String? = null, val label: String? = null) {
+    val hasTarget get() = target != null || label != null
+
     /** The runnable line, or null when the target can't be identified with confidence. */
     fun resolved(snapshot: Snapshot): String? {
-        if (target == null) return line
-        val found = Reflex.pick(target, snapshot.elements) ?: return null
+        val found = when {
+            label != null -> snapshot.elements.singleOrNull { it.role == role && it.label == label && it.isEnabled }
+            target != null -> Reflex.pick(target, snapshot.elements)
+            else -> return line
+        } ?: return null
         return line.replaceFirst(" e0", " ${found.id}")
     }
 }
@@ -39,6 +50,8 @@ object Instant {
         add("scroll up", "Scrolled up", "scroll up", "scroll up a bit", "swipe down")
         add("scroll up 10", "Went to the top", "scroll to the top", "scroll to top", "go to the top")
         add("scroll down 10", "Went to the bottom", "scroll to the bottom", "scroll to bottom", "go to the bottom")
+        add("clear", "All clear", "clear", "clear the screen", "clear it", "clear that", "clear the drawing", "clear the drawings", "remove the drawing", "remove the drawings", "erase the drawing", "erase everything")
+        add("grid 3x3", "You’re X. Where do you want it?", "tic tac toe", "play tic tac toe", "let's play tic tac toe", "draw a tic tac toe board", "noughts and crosses", "play noughts and crosses")
         add("scroll right", "Moved along", "swipe left", "scroll right")
         add("scroll left", "Moved back", "swipe right", "scroll left")
     }

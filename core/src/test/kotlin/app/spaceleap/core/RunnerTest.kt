@@ -17,8 +17,11 @@ internal fun element(id: String, role: String, label: String, top: Double = 0.0,
 
 internal val screen = Snapshot("Notes", "app.notes", elements = listOf(element("e1", "button", "New note"), element("e2", "field", "Title", 100.0), element("e3", "button", "Send", 200.0)))
 
-private class FakePhone(var current: Snapshot = screen) : Phone {
+internal class FakePhone(var current: Snapshot = screen) : Phone {
     val performed = mutableListOf<Command>()
+    /** What drawing programs come to, one after the other. */
+    val drawings = mutableListOf<String>()
+    override suspend fun evaluate(script: String) = drawings.removeFirst()
     val pictures = mutableListOf<PictureUse>()
     var failing: Command? = null
     var onPerform: () -> Unit = {}
@@ -34,7 +37,7 @@ private class FakePhone(var current: Snapshot = screen) : Phone {
 }
 
 /** Each list is one reply. "WAIT" pauses until `gate` opens, "CUT" breaks the connection. */
-private class FakeModel(vararg replies: List<String>) : ModelClient {
+internal class FakeModel(vararg replies: List<String>) : ModelClient {
     val left = replies.toMutableList()
     val requests = mutableListOf<ModelRequest>()
     val gate = CompletableDeferred<Unit>()
