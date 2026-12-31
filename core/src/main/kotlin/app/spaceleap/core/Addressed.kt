@@ -112,6 +112,10 @@ object WakePhrase {
         return null
     }
 
+    /** The request in words that are known to begin with the phrase. A recogniser may have written the phrase in a way nobody would think of. */
+    fun after(text: String, phrases: Collection<String>): String = rest(text, phrases)
+        ?: text.split(space).filter(String::isNotEmpty).drop(phrases.firstOrNull().orEmpty().trim().split(space).size).joinToString(" ").trim(' ', ',', '.', '!', '?')
+
     /** Whether somebody said the phrase and nothing else. A single word is often written a little wrong, such as "Jarve", and alone it is hardly ever anything else. */
     fun isAlone(text: String, phrases: Collection<String>): Boolean {
         val heard = letters(text)

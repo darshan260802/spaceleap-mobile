@@ -12,7 +12,6 @@ import app.spaceleap.core.ProviderConfig
 import app.spaceleap.core.ProviderKind
 import app.spaceleap.core.SetupProgress
 import app.spaceleap.core.SpeakerCheck
-import app.spaceleap.core.WakePhrase
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -70,8 +69,8 @@ data class Settings(
     /** Listen for a phrase that opens Spaceleap. */
     val wakes: Boolean = false,
     val wakePhrase: String = "Hey buddy",
-    /** How the recogniser wrote the phrase when it was recorded. Empty until then, and until then it can't be used. */
-    val wakeHeard: List<String> = emptyList(),
+    /** Its sound was recorded. Until then it can't be used. Versions before 0.4.1 kept how a recogniser wrote it, which has to be recorded anew. */
+    val wakeIsTaught: Boolean = false,
 
     /** Get to know the user, and repeat what worked without waiting for the model. */
     val remembers: Boolean = true,
@@ -107,8 +106,8 @@ data class Settings(
         Connection.ANTHROPIC -> copy(anthropic = provider)
     }
 
-    /** Every way the phrase may be written down. Empty while it isn't ready to be used. */
-    val wakePhrases get() = if (wakes && wakeHeard.isNotEmpty() && WakePhrase.problem(wakePhrase) == null) wakeHeard + wakePhrase else emptyList()
+    /** What Spaceleap is called by. Empty while the phrase isn't in use. */
+    val wakePhrases get() = if (wakes && wakeIsTaught) listOf(wakePhrase) else emptyList()
 }
 
 class SettingsStore(context: Context) {

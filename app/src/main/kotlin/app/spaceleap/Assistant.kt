@@ -55,12 +55,18 @@ import app.spaceleap.ui.MainActivity
 import app.spaceleap.voice.Listener
 import app.spaceleap.voice.NaturalVoice
 import app.spaceleap.voice.PhoneVoice
-import app.spaceleap.voice.PhraseEar
+import app.spaceleap.voice.Phrase
+import app.spaceleap.voice.PhraseSounds
+import app.spaceleap.voice.Recognisers
+import app.spaceleap.voice.SoundModel
 import app.spaceleap.voice.Speaker
 import app.spaceleap.voice.VoiceGuard
 import app.spaceleap.voice.VoiceLearner
 import app.spaceleap.voice.VoicePack
+import app.spaceleap.voice.WakeEar
 import app.spaceleap.voice.WakeRecorder
+import app.spaceleap.voice.WakeStore
+import java.util.Locale
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -69,6 +75,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface Phase {
     data object Idle : Phase
@@ -85,14 +92,15 @@ sealed interface Phase {
 data class Heard(val words: String, val result: String)
 
 /** Decides what every word, touch and button means right now. Lives on the main thread. */
-class Assistant(private val app: Application) {
+class Assistant(private val app: Application, sounds: SoundModel = PhraseSounds(app)) {
     private val scope = MainScope()
     val settings = SettingsStore(app)
     private val secrets = Secrets(app)
     val access = ModelAccess(app, scope, settings, secrets)
     val apps = AppIndex(app)
     val updater = Updater(app, scope, settings)
-    val wakeRecorder = WakeRecorder(app, scope)
+    private val wakeStore = WakeStore(secrets)
+    val wakeRecorder = WakeRecorder(scope, sounds, keep = wakeStore::keep)
     val guard = VoiceGuard(app, secrets) { settings.now.strictness }
     val learner = VoiceLearner(app, scope, guard)
     /** It listens to the user's voice only. */
@@ -126,9 +134,9 @@ class Assistant(private val app: Application) {
     var lately by mutableStateOf(emptyList<Heard>()); private set
     /** What the pill says while the microphone waits to be held. */
     val talkHint get() = if (settings.now.opening == Opening.WAITS) "Hold the mic to talk" else null
-    val isListening get() = listener.isOn
+    val isListening get() = listener.isOn || isCalled
     /** What the user is saying right now. The reply being read aloud may get into the microphone too, and that isn't theirs. */
-    val words get() = listener.words.takeUnless { speaker.isSpeaking && (' ' !in it.trim() || isEcho(it)) }.orEmpty()
+    val words get() = calledWith.ifEmpty { listener.words }.takeUnless { speaker.isSpeaking && (' ' !in it.trim() || isEcho(it)) }.orEmpty()
     val level get() = if (speaker.isSpeaking) 0f else listener.level
 
     private var run: Job? = null
@@ -160,7 +168,13 @@ class Assistant(private val app: Application) {
     private var wasLive = false
     private var openedByTalk = false
 
-    private var hasHeardPhrase = false
+    /** The wake phrase was said, and whoever said it is still speaking or being understood. */
+    private var isCalled by mutableStateOf(false)
+    /** The request that was said in the same breath, as far as it is understood. */
+    private var calledWith by mutableStateOf("")
+    private var calling: Job? = null
+    /** This phone's own recogniser didn't take sound from Spaceleap, so the other one is asked. */
+    private var skipsOnDevice = false
 
     // Reading aloud
     private val latinLetters by lazy { Transliterator.getInstance("Any-Latin; Latin-ASCII") }
@@ -183,9 +197,14 @@ class Assistant(private val app: Application) {
         override fun silence() = this@Assistant.silence()
         override fun failed(reason: String) { talk = Talk.NONE; hint = reason; release(); closeSoon() }
     })
-    private val ear = PhraseEar(app, scope, object : PhraseEar.Events {
-        override fun words(text: String, isFinal: Boolean) = this@Assistant.overheard(text, isFinal)
-        override fun failed(reason: String) { wakeProblem = reason; ListeningService.stop(app) }
+    private val ear = WakeEar(scope, sounds, object : WakeEar.Events {
+        override fun called() = this@Assistant.called()
+        override fun finished(more: Phrase?) = this@Assistant.finishedCalling(more)
+        override fun failed(reason: String, isForGood: Boolean) {
+            wakeProblem = reason
+            // A call or another app has the microphone for now. Android wouldn't let the service start again from the background, so it stays.
+            if (isForGood) ListeningService.stop(app) else scope.launch { delay(20_000); waitForPhrase() }
+        }
     })
 
     init {
@@ -219,6 +238,7 @@ class Assistant(private val app: Application) {
     }
 
     private fun open(): Boolean {
+        if (wakeRecorder.isRecording || learner.isRecording) cancelRecording("Recording stopped, because the bar was opened.")
         val control = ControlService.instance
         if (control == null || !access.hasModel) {
             app.startActivity(MainActivity.intent(app))
@@ -248,6 +268,7 @@ class Assistant(private val app: Application) {
         // Doing everything without asking is meant for this time only.
         trusts = null
         interruption.clear()
+        endCalling()
         afterKey = null
         hint = null
         phase = Phase.Idle
@@ -260,6 +281,7 @@ class Assistant(private val app: Application) {
     fun startListening() {
         if (listener.isOn) return
         ear.stop()
+        endCalling()
         if (!hasMicrophone) { hint = "Allow the microphone in ${Brand.NAME}’s settings, or type instead."; return }
         if (!ListeningService.start(app)) return microphoneRefused()
         hint = null
@@ -273,6 +295,7 @@ class Assistant(private val app: Application) {
     fun stopListening() {
         resumesListening = false
         listener.stop()
+        endCalling()
         release()
         waitForPhrase()
         if (!phase.isRunning) closeSoon()
@@ -281,7 +304,7 @@ class Assistant(private val app: Application) {
     /** A tap on the microphone. When it is meant to be held, the tap says so. */
     fun tapMicrophone() {
         when {
-            listener.isOn -> { stopListening(); aloud.isMicOff = true }
+            isListening -> { stopListening(); aloud.isMicOff = true }
             settings.now.opening == Opening.WAITS -> { tell("Keep holding it while you talk"); closeSoon() }
             else -> { speaker.stop(); startListening() }
         }
@@ -391,40 +414,71 @@ class Assistant(private val app: Application) {
     private fun waitForPhrase() {
         val phrases = settings.now.wakePhrases
         if (phrases.isEmpty()) return ear.stop()
-        if (ear.isOn || listener.isOn || talk != Talk.NONE || wakeRecorder.isRecording || learner.isRecording || !hasMicrophone || !hasControl || !app.getSystemService(PowerManager::class.java).isInteractive) return
+        if (ear.isOn || listener.isOn || calling != null || talk != Talk.NONE || wakeRecorder.isRecording || learner.isRecording || !hasMicrophone || !hasControl || !app.getSystemService(PowerManager::class.java).isInteractive) return
+        val profile = wakeStore.profile ?: run { wakeProblem = "Record your phrase again. It couldn’t be read."; return }
         if (!ListeningService.start(app)) return
         wakeProblem = null
-        hasHeardPhrase = false
-        ear.start(settings.now.language, phrases, guard.takeIf { knowsVoice })
+        ear.start(profile, guard.takeIf { knowsVoice })
     }
 
-    private fun overheard(text: String, isFinal: Boolean) {
-        val rest = WakePhrase.rest(text, settings.now.wakePhrases)
-        if (rest != null && !hasHeardPhrase) {
-            hasHeardPhrase = true
-            if (!open()) { hasHeardPhrase = false; return }
-            speaker.stop()
-        }
-        if (!isFinal || !hasHeardPhrase) return
-        hasHeardPhrase = false
+    /** The phrase was said. The bar opens at once, while the speaker may still go on. */
+    private fun called() {
+        if (!open()) { ear.stop(); scope.launch { delay(3000); waitForPhrase() }; return }
+        speaker.stop()
+        aloud.isMicOff = false
+        isCalled = true
+    }
+
+    /** One request can be said in the same breath. More, or a correction, needs the microphone. */
+    private fun finishedCalling(more: Phrase?) {
         ear.stop()
+        // The bar was closed or used in another way meanwhile.
+        if (!isCalled) { more?.sound?.close(); return waitForPhrase() }
         quietSince = SystemClock.uptimeMillis()
-        // One request can be said in the same breath. More, or a correction, needs the microphone.
-        if (!rest.isNullOrEmpty()) act(rest, isDirect = true)
-        if (settings.now.opening != Opening.WAITS || rest.isNullOrEmpty()) startListening() else waitForPhrase()
+        if (more == null) return startListening()
+        val isOnDevice = settings.now.prefersOnDevice && !skipsOnDevice && Recognisers.hasOnDevice(app)
+        val done = CompletableDeferred<String>()
+        val recogniser = Recognisers.hear(app, more, isOnDevice, settings.now.language.ifEmpty { Locale.getDefault().toLanguageTag() }, listOf(settings.now.wakePhrase) + apps.names,
+            partial = { calledWith = WakePhrase.after(it, names) }) { text, _ -> done.complete(text) }
+        calling = scope.launch {
+            val text = try { if (recogniser == null) "" else withTimeoutOrNull(7000) { done.await() }.orEmpty() } finally { if (!done.isCompleted) recogniser?.destroy() }
+            // It gave nothing for words that were clearly there, so the next time the other recogniser is asked.
+            if (text.isBlank() && isOnDevice) skipsOnDevice = true
+            val request = WakePhrase.after(text, names)
+            calling = null
+            endCalling()
+            if (request.isNotEmpty()) act(request, isDirect = true)
+            if (settings.now.opening != Opening.WAITS || request.isEmpty()) startListening() else waitForPhrase()
+            if (request.isEmpty()) tell("I’m here. Say that once more")
+        }
     }
 
-    fun recordPhrase() {
-        if (!hasMicrophone) { wakeProblem = "Allow the microphone first."; return }
+    private fun endCalling() {
+        calling?.cancel()
+        calling = null
+        isCalled = false
+        calledWith = ""
+    }
+
+    /** Learns the sound of `phrase` from three examples. */
+    fun recordPhrase(phrase: String) {
+        wakeProblem = null
+        if (!hasMicrophone) return
+        // Only one of them can have the microphone.
+        speaker.stop()
         listener.stop()
         ear.stop()
-        wakeProblem = null
-        wakeRecorder.start(settings.now.language) { phrase, heard ->
-            change { it.copy(wakePhrase = phrase, wakeHeard = heard, wakes = true) }
+        if (learner.isRecording) learner.cancel()
+        wakeRecorder.start(phrase) {
+            change { it.copy(wakePhrase = phrase, wakeIsTaught = true, wakes = true) }
+            // The words may be the same as before, and only the sound is new.
+            ear.stop()
+            waitForPhrase()
         }
     }
 
-    fun cancelRecording() { wakeRecorder.cancel(); if (learner.isRecording) learner.cancel(); waitForPhrase() }
+    /** `reason` is shown when it wasn't the user who stopped it. */
+    fun cancelRecording(reason: String? = null) { wakeRecorder.cancel(reason); if (learner.isRecording) learner.cancel(); waitForPhrase() }
 
     // The user's voice
 

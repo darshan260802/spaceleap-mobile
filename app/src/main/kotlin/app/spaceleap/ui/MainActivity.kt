@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        assistant.cancelRecording()
+        assistant.cancelRecording("Recording stopped, because you left this page.")
     }
 
     private fun openAppInfo() = startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))

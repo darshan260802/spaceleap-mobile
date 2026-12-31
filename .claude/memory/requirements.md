@@ -40,6 +40,14 @@ Compared with Mac 1.14.2 (commit 8e67863). "Hold to allow everything" is the shi
   as a whole instead of being cut into pieces.
 - The user repeated on the same day: "Latest is 1.14.2 include everything".
 
+## Asked 2026-12-31: recording the wake phrase never made progress and cancelled itself (0.4.1)
+Wanted: three examples caught reliably, progress after each, saved and working, a useful error instead of silence, retry, no regressions.
+- Cause: the gate was deaf to ordinary speech (see working-notes), and each example also had to be written down by the phone's own recogniser, whose blank answers and
+  errors were swallowed. The same two things stood between the user and the phrase afterwards.
+- Now: the gate follows the room, and the phrase is learned and recognised by its sound (Google's speech embedding, compared with DTW). Any three examples that agree
+  are enough. Phrases recorded before 0.4.1 have to be recorded again.
+- Measured on real recordings (Picovoice's benchmark, 387 people): 97% found, one false opening in five hours of talk. The limit is in `WakeProfile`.
+
 ## Phases
 1. Assistant entry, screen reading, actions, approvals, Stop, basic voice, model connections. Built as 0.1.0 on 2026-12-27. Works on the S23, except holding Home (0.1.1, not heard back).
 2. Voice in depth: Hindi and Gujarati mixed with English, checked on the S23.

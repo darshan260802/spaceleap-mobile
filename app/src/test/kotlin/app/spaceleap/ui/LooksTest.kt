@@ -1,5 +1,6 @@
 package app.spaceleap.ui
 
+import android.Manifest
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,6 +37,7 @@ import app.spaceleap.core.Rect
 import app.spaceleap.core.SetupStep
 import app.spaceleap.core.SketchPart
 import app.spaceleap.voice.VoiceLearner
+import app.spaceleap.voice.WakeRecorder
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -42,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -208,6 +212,22 @@ class LooksTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { SpaceleapTheme { Box(Modifier.fillMaxSize().background(Color.Black).padding(16.dp)) { Section { ReadAloud(VoiceLearner.State.Reading(1, 0.6f)) {} } } } }
         save("read-aloud")
+    }
+    /** Before the first example, while the second is spoken, and after it. */
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun recordPhrase() {
+        rule.mainClock.autoAdvance = false
+        val states = listOf(WakeRecorder.State.Recording("Hey buddy"), WakeRecorder.State.Recording("Hey buddy", 1, 0.7f, true, "I hear you…"), WakeRecorder.State.Recording("Hey buddy", 2, 0.05f, false, "That sounded different from before. Say it the same way again."))
+        rule.setContent { SpaceleapTheme { Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp), Arrangement.spacedBy(16.dp)) { for (state in states) Section { RecordPhrase(state) {} } } } }
+        rule.onNodeWithText("1 of 3 recorded").assertExists()
+        save("record-phrase")
+    }
+    /** The words are chosen first, and only then the microphone goes on. */
+    @Test @Config(qualifiers = "w360dp-h1300dp-night-xxhdpi") fun namePhrase() {
+        shadowOf(ApplicationProvider.getApplicationContext<SpaceleapApp>()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        settings("name-phrase", Page.VOICE)
+        rule.onNodeWithText("Record").performClick()
+        save("name-phrase")
+        rule.onNodeWithText("Start recording").assertExists()
     }
     @Test fun setupStart() = settings("setup-1", setup = SetupStep.PERMISSIONS)
     @Test @Config(qualifiers = "w360dp-h780dp-night-xxhdpi") fun setupEnd() = settings("setup-13", setup = SetupStep.DONE)

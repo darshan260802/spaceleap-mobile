@@ -53,12 +53,12 @@ class GuardedEar(private val context: Context, private val scope: CoroutineScope
             try {
                 microphone.listen(object : PhraseMicrophone.Events {
                     private var count = 0
-                    override fun level(rms: Double) { if (++count % 2 == 0) { val shown = ((20 * log10(rms + 1e-6) + 55) / 38).toFloat().coerceIn(0f, 1f); scope.launch { if (isOn) events.level(shown) } } }
+                    override fun sound(frame: ByteArray, rms: Double) { if (++count % 2 == 0) { val shown = ((20 * log10(rms + 1e-6) + 62) / 38).toFloat().coerceIn(0f, 1f); scope.launch { if (isOn) events.level(shown) } } }
                     override suspend fun began(phrase: Phrase) { withContext(Dispatchers.Main) { if (isOn) { events.speechBegan(); waiting += Waiting(phrase); next() } else phrase.sound.close() } }
                     // The gate waits 0.7 seconds to be sure.
                     override fun ended(phrase: Phrase) { val since = SystemClock.uptimeMillis() - 700; scope.launch { (listOfNotNull(current) + waiting).firstOrNull { it.phrase === phrase }?.quietSince = since } }
                 })
-            } catch (_: IllegalStateException) { withContext(Dispatchers.Main) { fail("The microphone is in use.") } }
+            } catch (error: MicrophoneError) { withContext(Dispatchers.Main) { fail(error.message) } }
         }
         clock = scope.launch {
             while (isActive) {

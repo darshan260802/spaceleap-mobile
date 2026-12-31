@@ -1,5 +1,6 @@
 package app.spaceleap.core
 
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -161,6 +162,25 @@ class WordRulesTest {
 }
 
 class VoiceGateTest {
+    /**
+     * On 2026-12-31 the user's wake phrase was never noticed: the gate opened only above a fixed level, which speech at arm's length doesn't reach on
+     * a phone. 55 dB is a quiet voice, 60 to 65 ordinary speech, and 75 somebody close to the phone.
+     */
+    @Test fun `hears ordinary speech at the loudness a phone gives it`() {
+        val random = Random(1)
+        fun around(decibels: Double) = VoiceGate.level(decibels) * (0.75 + random.nextDouble() / 2)
+        for (room in listOf(30.0, 40.0, 50.0)) for (voice in listOf(55.0, 60.0, 65.0, 75.0)) if (voice - room > 8) {
+            val gate = VoiceGate()
+            fun feed(seconds: Double, level: (Int) -> Double) = (0 until (seconds / 0.02).toInt()).mapNotNull { gate.hear(level(it), 0.02) }
+            assertEquals(emptyList(), feed(1.5) { around(room) }, "$room")
+            // Syllables: louder and quieter eight times a second.
+            repeat(3) {
+                assertEquals(listOf(VoiceGate.Event.BEGAN), feed(0.8) { at -> around(room) + around(voice) * (if (at / 3 % 2 == 0) 1.3 else 0.35) }, "$voice in $room")
+                assertEquals(listOf(VoiceGate.Event.ENDED), feed(1.4) { around(room) }, "$voice in $room")
+            }
+        }
+    }
+
     @Test fun `opens on speech, closes after a pause and gets used to noise`() {
         val gate = VoiceGate()
         fun feed(level: Double, seconds: Double) = (0 until (seconds / 0.02).toInt()).mapNotNull { gate.hear(level, 0.02) }

@@ -16,7 +16,7 @@ Needs Android 14 or later.
 1. Install the APK from a computer with [adb](https://developer.android.com/tools/releases/platform-tools). Opening it on the phone may end in "App blocked to protect
    your device", because Play Protect refuses apps from outside a store that use Accessibility.
    - On the phone: Settings > About phone > Software information, tap **Build number** seven times. Then Developer options > **USB debugging**.
-   - Connect the cable, allow the computer on the phone, and run `adb install -r Spaceleap-0.4.0.apk`. The `-r` also updates an older copy and keeps its settings.
+   - Connect the cable, allow the computer on the phone, and run `adb install -r Spaceleap-0.4.1.apk`. The `-r` also updates an older copy and keeps its settings.
    - Turn USB debugging off again afterwards.
 2. Open Spaceleap and allow the **microphone**.
 3. Turn on **Accessibility**: Installed apps > Spaceleap. If it is greyed out, open App info, tap ⋮ and choose **Allow restricted settings**, then try again.
@@ -47,7 +47,7 @@ Speak while it works to change course. It ignores people talking to each other n
 - **Hold Home.** It listens right away, unless you choose otherwise under Voice.
 - **Hold the microphone in the bar**, speak, and let go. It acts as soon as you do.
 - **Hold Volume down** in any app. Turn this on under Voice. A short press still lowers the volume.
-- **Say a phrase** such as "Hey buddy". Record it once under Voice > Hands-free. Until it hears the phrase, everything stays on the phone.
+- **Say a phrase** such as "Hey buddy". Record it three times under Voice > Hands-free, in any language. Until it hears the phrase, everything stays on the phone.
 
 Hold the bar until it lifts to slide it up or down. Tap it twice to put it back.
 
@@ -88,6 +88,6 @@ keyPassword) in the project folder. It is never committed.
 ## Licence
 
 [MIT](LICENSE). Includes the Figtree font (SIL Open Font License), the potion word model by MinishLab (MIT) and the CAM++ voice model by 3D-Speaker (Apache 2.0, weights
-stored at half precision), all in `licenses`, and ONNX Runtime by Microsoft
+stored at half precision) and Google's speech embedding (Apache 2.0) for the wake phrase, all in `licenses`, and ONNX Runtime by Microsoft
 (MIT). The natural voices are [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone. They are downloaded from its page only when you ask, and
 come under its own OpenRAIL-M licence, which has rules on how they may be used.

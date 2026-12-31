@@ -18,7 +18,11 @@
 - `input keyevent` skips the accessibility key filter, so it proves nothing about Volume down. Write the events to the keyboard's /dev/input device, both in
   one write for a short press. Screenshots take seconds: a pointer that is missing from one may just have gone already.
 
-- Before calling something impossible, look at what the app already does. "Android doesn't share the sound" was told to the user while `PhraseEar` was doing it.
+- Before calling something impossible, look at what the app already does. "Android doesn't share the sound" was told to the user while the wake phrase was doing it.
+- Never compare loudness with a fixed level. Ordinary speech reaches a phone at a root mean square of 0.002 to 0.004 (Android's rules, 5.4.2: 90 dB is 2500 of
+  32768), and the first gate opened at 0.006. It passed its test because the test fed it 0.05. Test sound with `VoiceGate.level(decibels)`.
+- A blank or failed answer from a recogniser is an event the user has to see. Recording never ends or waits without a word on the screen.
+- Robolectric asks an AudioRecord's source provider at every read, and its main clock moves only with `idleFor`. `Room` in the tests does both right.
 - Voice check: CAM++ zh_en "common advanced" (HF csukuangfj/speaker-embedding-models), without a common voice removed. LibriSpeech test-clean, 29 speakers, separate
   recordings: equal error 0.1% at 2 s, 0.7% at 1 s, 4% at 0.6 s (the Mac's model: 1.3, 3.5, 7.5). LibriSpeech may have been in its training, so expect less in
   a real room. The limits in `SpeakerCheck` were tuned on it.

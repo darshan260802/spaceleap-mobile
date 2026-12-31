@@ -8,7 +8,6 @@ import app.spaceleap.core.OwnSettings
 import app.spaceleap.core.OwnSettings.Setting
 import app.spaceleap.core.Patience
 import app.spaceleap.core.Thinking
-import app.spaceleap.core.WakePhrase
 import app.spaceleap.ui.MainActivity
 
 // Lets requests such as "switch to push to talk" reach Spaceleap's own settings. The connection, its keys, the list of blocked apps and doing
@@ -53,8 +52,7 @@ internal fun Assistant.perform(action: OwnAction): String? {
             val value = action.value
             val isOn = value == "on"
             if (action.name == "wake" && isOn) {
-                if (settings.now.wakeHeard.isEmpty()) return "the wake phrase has to be recorded once first. Open your voice settings for the user"
-                WakePhrase.problem(settings.now.wakePhrase)?.let { return it }
+                if (!settings.now.wakeIsTaught) return "the wake phrase has to be recorded once first. Open your voice settings for the user"
             }
             change { now ->
                 when (action.name) {

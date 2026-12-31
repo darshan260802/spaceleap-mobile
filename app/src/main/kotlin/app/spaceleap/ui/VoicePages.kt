@@ -1,15 +1,39 @@
 package app.spaceleap.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.spaceleap.Assistant
 import app.spaceleap.Opening
@@ -18,6 +42,7 @@ import app.spaceleap.core.Addressed
 import app.spaceleap.core.Brand
 import app.spaceleap.core.Patience
 import app.spaceleap.core.SpeakerCheck
+import app.spaceleap.core.WakePhrase
 import app.spaceleap.languages
 import app.spaceleap.voice.VoiceLearner
 import app.spaceleap.voice.VoicePack
@@ -113,18 +138,59 @@ private fun nameOf(voice: String) = if (voice.isEmpty()) "The phone’s own" els
 @Composable internal fun HandsFreeSection(assistant: Assistant) {
     val now = assistant.settings.now
     val state = assistant.wakeRecorder.state
+    var isNaming by remember { mutableStateOf(false) }
     Section("Hands-free", note = "You can go on in the same breath: “${now.wakePhrase}, open my calendar.” The microphone stays on while the screen is on, so Android shows its green dot and the battery drains a little faster. " +
-        "Until it hears the phrase, everything stays on this phone and nothing is kept. The phrase works for anyone.") {
-        if (state is WakeRecorder.State.Listening) {
-            Item("Say your phrase, then pause", state.heard.lastOrNull()?.let { "${state.heard.size} of ${WakeRecorder.NEEDED}. Heard “$it”" } ?: "For example, “Hey buddy”. ${WakeRecorder.NEEDED} times in all.") { TextButton(assistant::cancelRecording) { Text("Cancel") } }
-            return@Section
-        }
-        val isReady = now.wakeHeard.isNotEmpty()
-        Toggle("Open when I say a phrase", if (isReady) null else "Record your phrase first.", now.wakes, isReady) { on -> assistant.change { it.copy(wakes = on) } }
+        "The phrase is recognised by its sound, on this phone, in any language. Until it hears the phrase, nothing is sent and nothing is kept. It works best in the voice that recorded it.") {
+        if (state is WakeRecorder.State.Recording) { RecordPhrase(state) { assistant.cancelRecording() }; return@Section }
+        Toggle("Open when I say a phrase", if (now.wakeIsTaught) null else "Record your phrase first.", now.wakes && now.wakeIsTaught, now.wakeIsTaught) { on -> assistant.change { it.copy(wakes = on) } }
         Line()
-        Item("Phrase", if (isReady) "“${now.wakePhrase}”" else "Two or three words, such as “Hey buddy”") { FilledTonalButton(assistant::recordPhrase) { Text(if (isReady) "Change" else "Record") } }
-        ((state as? WakeRecorder.State.Failed)?.reason ?: assistant.wakeProblem)?.let { Note(it, Modifier.padding(20.dp, 0.dp, 20.dp, 16.dp), isProblem = true) }
+        if (isNaming) NamePhrase(now.wakePhrase, cancel = { isNaming = false }) { phrase -> isNaming = false; assistant.recordPhrase(phrase) }
+        else Item("Phrase", if (now.wakeIsTaught) "“${now.wakePhrase}”" else "Two or three words, such as “Hey buddy”") { FilledTonalButton({ isNaming = true }, enabled = assistant.hasMicrophone) { Text(if (now.wakeIsTaught) "Change" else "Record") } }
+        val problem = when {
+            isNaming -> null
+            state is WakeRecorder.State.Failed -> state.reason
+            !assistant.hasMicrophone -> "Allow the microphone for ${Brand.NAME} first, under General."
+            now.wakePhrases.isNotEmpty() && !assistant.hasControl -> "It listens once Accessibility is turned on for ${Brand.NAME}, under General."
+            else -> assistant.wakeProblem
+        }
+        if (problem != null) Note(problem, Modifier.padding(20.dp, 0.dp, 20.dp, 16.dp), isProblem = true)
+        else if (state is WakeRecorder.State.Saved && !isNaming) Note("Saved. Go to your Home Screen and say “${state.phrase}”.", Modifier.padding(20.dp, 0.dp, 20.dp, 16.dp))
     }
+}
+
+/** The words are only for showing and for finding a request behind them. What counts is how they sound. */
+@Composable private fun NamePhrase(before: String, cancel: () -> Unit, record: (String) -> Unit) {
+    var phrase by remember { mutableStateOf(before) }
+    val problem = WakePhrase.problem(phrase)
+    Entry("Your phrase", before) { phrase = it }
+    if (problem != null && phrase.isNotBlank()) Note(problem, Modifier.padding(20.dp, 0.dp, 20.dp, 4.dp), isProblem = true)
+    Row(Modifier.fillMaxWidth().padding(12.dp, 0.dp, 16.dp, 12.dp), Arrangement.End, Alignment.CenterVertically) {
+        TextButton(cancel) { Text("Cancel") }
+        Button({ record(phrase.trim()) }, Modifier.padding(start = 8.dp), enabled = problem == null) { Text("Start recording") }
+    }
+}
+
+@Composable internal fun RecordPhrase(state: WakeRecorder.State.Recording, cancel: () -> Unit) {
+    val view = LocalView.current
+    // Nobody touches the screen meanwhile, and it going dark would end the recording.
+    DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+    LaunchedEffect(state.count) { if (state.count > 0) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
+    Item("Say “${state.phrase}”", "${state.count} of ${WakeRecorder.NEEDED} recorded") { TextButton(cancel) { Text("Cancel") } }
+    Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        repeat(WakeRecorder.NEEDED) { index -> Example(isDone = index < state.count, isNow = index == state.count, level = if (index == state.count) state.level else 0f) }
+    }
+    Note(state.note, Modifier.padding(20.dp, 14.dp, 20.dp, 18.dp).semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/** One of the three. The current one swells with the voice, so it can be seen that the microphone hears something. */
+@Composable private fun Example(isDone: Boolean, isNow: Boolean, level: Float) {
+    val size by animateFloatAsState(level, spring(stiffness = Spring.StiffnessMedium), label = "voice")
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Box(Modifier.size(44.dp).drawBehind {
+        if (isDone) return@drawBehind
+        drawCircle(if (isNow) orange else line, this.size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+        if (isNow) drawCircle(orange.copy(alpha = 0.85f), (this.size.minDimension / 2 - 5.dp.toPx()) * (0.12f + 0.88f * size))
+    }, contentAlignment = Alignment.Center) { if (isDone) Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Icon(Icons.Check, "Recorded", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimary) } }
 }
 
 @Composable internal fun ReadAloud(state: VoiceLearner.State.Reading, cancel: () -> Unit) {
@@ -143,7 +209,7 @@ private fun nameOf(voice: String) = if (voice.isEmpty()) "The phone’s own" els
     Section("Who to listen to", note = "Ignores other people, videos and music, also for the wake phrase. Holding the microphone always counts, and so does a “Stop” that is said twice. " +
         "Very short words say little about a voice, so one may slip through now and then. Your voice is kept as numbers on this phone, encrypted, and never as a recording.") {
         when (state) {
-            is VoiceLearner.State.Reading -> { ReadAloud(state, assistant::cancelRecording); return@Section }
+            is VoiceLearner.State.Reading -> { ReadAloud(state) { assistant.cancelRecording() }; return@Section }
             VoiceLearner.State.Working -> { Item("Learning your voice") { Busy() }; return@Section }
             else -> Unit
         }

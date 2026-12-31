@@ -123,8 +123,9 @@ class VoiceLearner(private val context: Context, private val scope: CoroutineSco
                         scope.launch { (state as? State.Reading)?.let { state = it.copy(progress = (share() + more).coerceAtMost(1f)) } }
                     }
                     override fun ended(phrase: Phrase) { before = 0f; scope.launch { read(phrase, onDone) } }
+                    override fun muted(reason: String) { scope.launch { if (isRecording) fail(reason) } }
                 })
-            } catch (_: IllegalStateException) { withContext(Dispatchers.Main) { fail("The microphone is in use. Try again in a moment.") } }
+            } catch (error: MicrophoneError) { withContext(Dispatchers.Main) { fail(error.message) } }
         }
     }
 
