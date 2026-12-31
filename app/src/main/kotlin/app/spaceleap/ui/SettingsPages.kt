@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -31,17 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.spaceleap.Assistant
 import app.spaceleap.Connection
-import app.spaceleap.Opening
 import app.spaceleap.PointerSpeed
-import app.spaceleap.TalkKey
 import app.spaceleap.TestState
 import app.spaceleap.Updater
-import app.spaceleap.core.Addressed
 import app.spaceleap.core.Brand
-import app.spaceleap.core.Patience
 import app.spaceleap.core.Thinking
-import app.spaceleap.languages
-import app.spaceleap.voice.WakeRecorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,19 +42,22 @@ import kotlinx.coroutines.withContext
 
 // General
 
-@Composable internal fun GeneralPage(assistant: Assistant, permissions: @Composable () -> Unit) {
+@Composable internal fun GeneralPage(assistant: Assistant, links: SettingsLinks, permissions: @Composable () -> Unit) {
     val now = assistant.settings.now
-    Section("Your preferences") {
-        Entry("What it should always know", now.customInstructions, isLong = true, hint = "I use Samsung Internet. Call me Alex.") { text -> assistant.change { it.copy(customInstructions = text) } }
-    }
+    PreferencesSection(assistant)
     Section("The bar", note = "Hold the bar until it lifts, then slide it up or down. Tap it twice to put it back.") {
         Item("Place on the screen", if (now.barPlace == null) "At the bottom" else "Where you put it") { if (now.barPlace != null) TextButton({ assistant.change { it.copy(barPlace = null) } }) { Text("Put back") } }
     }
-    Updates(assistant)
+    UpdatesSection(assistant)
     permissions()
+    Section { Item("Setup", "Go through every choice, one step at a time.") { FilledTonalButton(links::showSetup) { Text("Start") } } }
 }
 
-@Composable private fun Updates(assistant: Assistant) {
+@Composable internal fun PreferencesSection(assistant: Assistant) = Section("Your preferences") {
+    Entry("What it should always know", assistant.settings.now.customInstructions, isLong = true, hint = "I use Samsung Internet. Call me Alex.") { text -> assistant.change { it.copy(customInstructions = text) } }
+}
+
+@Composable internal fun UpdatesSection(assistant: Assistant) {
     val updater = assistant.updater
     val state = updater.state
     Section("Updates", note = "Looks on GitHub once a day, when ${Brand.NAME} is used. Nothing about you is sent. Android asks before it installs anything.") {
@@ -99,72 +95,13 @@ import kotlinx.coroutines.withContext
 
 @Composable private fun Permission(title: String, detail: String, isDone: Boolean, button: String, action: () -> Unit) = Item(title, detail) { if (isDone) Done() else Button(action) { Text(button) } }
 
-// Voice
-
-@Composable internal fun VoicePage(assistant: Assistant) {
-    val now = assistant.settings.now
-    Section("Listening", note = "It listens to your words to tell whether you have finished, and waits longer when you haven’t.") {
-        Choices("When ${Brand.NAME} opens", Opening.entries, now.opening, { it.title }) { choice -> assistant.change { it.copy(opening = choice) } }
-        Line()
-        Toggle("Hold Volume down to talk", "Works from any app. Hold it, speak, and let go. A short press still lowers the volume. Holding the microphone in the bar always works.", now.talkKey != TalkKey.OFF) { on ->
-            assistant.change { it.copy(talkKey = if (on) TalkKey.VOLUME_DOWN else TalkKey.OFF) }
-        }
-        Line()
-        Choices("Time to think", Patience.entries, now.pace, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, {
-            when (it) { Patience.QUICK -> "Acts almost at once"; Patience.NATURAL -> "Allows for a short pause"; Patience.PATIENT -> "Gives you time to think in the middle of a sentence" }
-        }) { choice -> assistant.change { it.copy(pace = choice) } }
-        Line()
-        Toggle("Keep listening while it works", "So you can say “Stop” or change something.", now.keepsListening) { on -> assistant.change { it.copy(keepsListening = on) } }
-    }
-    Section("Language") {
-        Choices("I speak", languages, languages.firstOrNull { it.first == now.language }, { it.second }) { choice -> assistant.change { it.copy(language = choice.first) } }
-        Line()
-        Toggle("Recognise speech on this phone", "Used when your language is available. Otherwise Google’s recogniser hears you, which may use the internet.", now.prefersOnDevice) { on -> assistant.change { it.copy(prefersOnDevice = on) } }
-        Line()
-        Toggle("Read replies aloud", null, now.speaksReplies) { on -> assistant.change { it.copy(speaksReplies = on) } }
-    }
-    HandsFree(assistant)
-    Section("Talking to others", note = "Tells your requests from talk with friends or on a call. When it isn’t clear from the words, your AI model is asked, with your last requests and the name of the app in front. " +
-        "Saying “${Brand.NAME}” or holding the microphone always counts.") {
-        Choices("Meant for ${Brand.NAME}", Addressed.Care.entries, now.care, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, {
-            when (it) {
-                Addressed.Care.RELAXED -> "Acts on anything that sounds like a request. Best when you are alone."
-                Addressed.Care.BALANCED -> "Checks when it isn’t clear. A remark to a friend may still get through now and then."
-                Addressed.Care.STRICT -> "Best in company or on a call. You may need to say “${Brand.NAME}” first more often."
-            }
-        }) { choice -> assistant.change { it.copy(care = choice) } }
-    }
-    Section(note = "Lets you say “Allow” or “Go ahead” when ${Brand.NAME} asks before sending, buying or deleting. Anyone your phone can hear could say it too. Saying “No” always works.") {
-        Toggle("Approve steps by voice", null, now.approvesByVoice) { on -> assistant.change { it.copy(approvesByVoice = on) } }
-    }
-    Section("While ${Brand.NAME} works", note = "People talking to each other nearby don’t disturb the task.") {
-        Item("Stop the task", "Say “Stop” or “Cancel”")
-        Line()
-        Item("Change course", "Just say it, or start with “${Brand.NAME}”")
-    }
-}
-
-@Composable private fun HandsFree(assistant: Assistant) {
-    val now = assistant.settings.now
-    val state = assistant.wakeRecorder.state
-    Section("Hands-free", note = "You can go on in the same breath: “${now.wakePhrase}, open my calendar.” The microphone stays on while the screen is on, so Android shows its green dot and the battery drains a little faster. " +
-        "Until it hears the phrase, everything stays on this phone and nothing is kept. The phrase works for anyone.") {
-        if (state is WakeRecorder.State.Listening) {
-            Item("Say your phrase, then pause", state.heard.lastOrNull()?.let { "${state.heard.size} of ${WakeRecorder.NEEDED}. Heard “$it”" } ?: "For example, “Hey buddy”. ${WakeRecorder.NEEDED} times in all.") { TextButton(assistant::cancelRecording) { Text("Cancel") } }
-            return@Section
-        }
-        val isReady = now.wakeHeard.isNotEmpty()
-        Toggle("Open when I say a phrase", if (isReady) null else "Record your phrase first.", now.wakes, isReady) { on -> assistant.change { it.copy(wakes = on) } }
-        Line()
-        Item("Phrase", if (isReady) "“${now.wakePhrase}”" else "Two or three words, such as “Hey buddy”") { FilledTonalButton(assistant::recordPhrase) { Text(if (isReady) "Change" else "Record") } }
-        ((state as? WakeRecorder.State.Failed)?.reason ?: assistant.wakeProblem)?.let { Note(it, Modifier.padding(20.dp, 0.dp, 20.dp, 16.dp), isProblem = true) }
-    }
-}
+@Composable internal fun HomeTip() = Note("Holding Home opens Google’s search? Turn off Circle to Search in Settings > Display > Navigation bar. ${Brand.NAME} also has a Quick Settings tile, and holding its icon shows Talk.", Modifier.padding(horizontal = 20.dp))
 
 // Model
 
 @Composable internal fun ColumnScope.ModelPage(assistant: Assistant) {
     val now = assistant.settings.now
+    val access = assistant.access
     Section("Connect with") {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 16.dp, 8.dp)) {
             Connection.entries.forEachIndexed { index, choice ->
@@ -177,57 +114,88 @@ import kotlinx.coroutines.withContext
             Note(if (now.connection == Connection.OPENAI) "OpenAI, or any service that works like it, including a model on your own network." else "Claude, or any service that works like it.", Modifier.padding(20.dp, 4.dp))
             Entry("Address", now.provider.baseUrl, keyboard = KeyboardType.Uri) { text -> assistant.change { it.with(it.provider.copy(baseUrl = text)) } }
             Entry("Model name", now.provider.model, keyboard = KeyboardType.Ascii) { text -> assistant.change { it.with(it.provider.copy(model = text)) } }
-            Entry("API key", remember { assistant.key() }, isSecret = true, onChange = assistant::saveKey)
+            Entry("API key", remember { access.key() }, isSecret = true, onChange = access::saveKey)
             Spacer(Modifier.height(10.dp))
         }
     }
-    if (!assistant.hasModel) return
+    if (!access.hasModel) return
     Section(note = "Instant answers without thinking first. Automatic keeps it short and thinks longer after a mistake.") {
         Choices("Thinking", Thinking.entries, now.provider.thinking, { when (it) { Thinking.AUTOMATIC -> "Automatic"; Thinking.OFF -> "Instant"; else -> it.name.lowercase().replaceFirstChar(Char::uppercase) } }) { level ->
             assistant.change { it.with(it.provider.copy(thinking = level)) }
         }
         if (now.provider.offersFast) { Line(); Toggle("Fast", "Quicker answers, for more of your usage.", now.provider.isFast) { on -> assistant.change { it.with(it.provider.copy(isFast = on)) } } }
+        Line()
+        Choices("Longest wait", listOf(0, 1, 2, 5, 10), now.thinkingLimit, { when (it) { 0 -> "No limit"; 1 -> "1 minute"; else -> "$it minutes" } }, { if (it == 0) "The bar counts the seconds, and you can stop it at any time" else null }) { limit ->
+            assistant.change { it.copy(thinkingLimit = limit) }
+        }
     }
     Section {
-        val state = assistant.testState
+        val state = access.testState
         Item("Test the connection", when (state) {
             TestState.None -> "Check that it answers and can see pictures."
             TestState.Running -> "Asking it something…"
             is TestState.Passed -> if (state.seesImages) "Works. It answered in ${"%.1f".format(state.milliseconds / 1000.0)} s." else "It answered, but it can’t see pictures. Choose a model that can."
             is TestState.Failed -> state.reason
-        }, isProblem = state is TestState.Failed || (state is TestState.Passed && !state.seesImages)) { if (state == TestState.Running) Busy() else FilledTonalButton(assistant::test) { Text("Test") } }
+        }, isProblem = state is TestState.Failed || (state is TestState.Passed && !state.seesImages)) { if (state == TestState.Running) Busy() else FilledTonalButton(access::test) { Text("Test") } }
     }
 }
 
 @Composable private fun Plan(assistant: Assistant) {
-    val email = assistant.planEmail
-    Item(email ?: "Use your ChatGPT plan", assistant.planProblem ?: if (assistant.isSigningIn) "Finish signing in in your browser." else if (email == null) "Needs Plus or Pro. It uses your plan’s allowance." else "Signed in", isProblem = assistant.planProblem != null) {
+    val access = assistant.access
+    val email = access.planEmail
+    Item(email ?: "Use your ChatGPT plan", access.planProblem ?: if (access.isSigningIn) "Finish signing in in your browser." else if (email == null) "Needs Plus or Pro. It uses your plan’s allowance." else "Signed in", isProblem = access.planProblem != null) {
         when {
-            assistant.isSigningIn -> Busy()
-            email == null -> Button(assistant::signIn) { Text("Sign in") }
-            else -> TextButton(assistant::signOut) { Text("Sign out") }
+            access.isSigningIn -> Busy()
+            email == null -> Button(access::signIn) { Text("Sign in") }
+            else -> TextButton(access::signOut) { Text("Sign out") }
         }
     }
-    if (email != null && assistant.planModels.isNotEmpty()) {
+    if (email != null && access.planModels.isNotEmpty()) {
         Line()
         val chosen = assistant.settings.now.chatGpt.model
-        Choices("Model", assistant.planModels, assistant.planModels.firstOrNull { it.id == chosen }, { it.name }) { model -> assistant.change { it.copy(chatGpt = it.chatGpt.copy(model = model.id)) } }
+        Choices("Model", access.planModels, access.planModels.firstOrNull { it.id == chosen }, { it.name }) { model -> assistant.change { it.copy(chatGpt = it.chatGpt.copy(model = model.id)) } }
     }
 }
 
 // Control
 
 @Composable internal fun ControlPage(assistant: Assistant) {
+    PointerSection(assistant)
+    StopSection(assistant)
+    AskingSection(assistant)
+    BlockedSection(assistant)
+}
+
+@Composable internal fun PointerSection(assistant: Assistant) {
     val now = assistant.settings.now
-    Section("Pointer", note = "A small golden arrow shows where ${Brand.NAME} taps, so you can follow what it does.") {
+    Section("Pointer", note = "A small orange arrow shows where ${Brand.NAME} taps, so you can follow what it does.") {
         Toggle("Show its pointer", null, now.showsPointer) { on -> assistant.change { it.copy(showsPointer = on) } }
         if (now.showsPointer) { Line(); Choices("Pointer speed", PointerSpeed.entries, now.pointerSpeed, { it.title }) { choice -> assistant.change { it.copy(pointerSpeed = choice) } } }
     }
-    Section("Stop ${Brand.NAME}") {
-        Item("Say or tap it", "“Stop”, or the stop button in the bar")
+}
+
+@Composable internal fun StopSection(assistant: Assistant) = Section("Stop ${Brand.NAME}") {
+    Item("Say or tap it", "“Stop”, or the stop button in the bar")
+    Line()
+    Toggle("Press Volume down twice", "Stops the task at once, from any app.", assistant.settings.now.stopsWithKey) { on -> assistant.change { it.copy(stopsWithKey = on) } }
+    Line()
+    Item("Touch the screen", "It waits while you do something yourself, then carries on")
+}
+
+@Composable internal fun AskingSection(assistant: Assistant) {
+    val isOn = assistant.settings.now.allowsEverything
+    Section("Asking first", note = "Only for now? Hold the shield in the bar until its ring is full. ${Brand.NAME} then does everything without asking until the bar closes. A tap brings the questions back. " +
+        "Nobody can turn this on by asking for it.") {
+        Toggle("Allow everything without asking", if (isOn) "It sends, buys and deletes without checking with you. Text on a web page could mislead it, so keep an eye on it." else "It asks before it sends, calls, buys, deletes, installs or shares.", isOn, isProblem = isOn) { on ->
+            assistant.change { it.copy(allowsEverything = on) }
+        }
         Line()
-        Item("Touch the screen", "It waits while you do something yourself, then carries on")
+        Item("Always left to you", "Passwords, the apps below, and loosening its own protections.")
     }
+}
+
+@Composable internal fun BlockedSection(assistant: Assistant) {
+    val now = assistant.settings.now
     // Loading the names takes a moment, so it happens out of the way.
     var installed by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     LaunchedEffect(Unit) { installed = withContext(Dispatchers.Default) { assistant.apps.refresh(); assistant.apps.names.mapNotNull { name -> assistant.apps.find(name)?.let { name to it } }.sortedBy { it.first.lowercase() } } }
@@ -248,15 +216,20 @@ import kotlinx.coroutines.withContext
         Line()
         Item("Your voice", if (now.prefersOnDevice) "Turned into text on this phone when your language is available. Otherwise by Google’s recogniser, which may use the internet. ${Brand.NAME} never saves it. Only the text goes to $destination, and that can include words said nearby while it listens."
             else "Turned into text by Google’s recogniser, which may use the internet. ${Brand.NAME} never saves it. Only the text goes to $destination, and that can include words said nearby while it listens.")
+        if (now.remembers) { Line(); Item("What it knows about you", "Only the parts that fit your request, together with it.") }
     }
     Section("What stays here") {
         Item("Pictures", "Kept in memory only and never saved.")
         Line()
-        Item("Keys and sign-in", "Encrypted with a key that this phone’s own hardware guards.")
+        Item("Its memory", "On this phone, without a copy anywhere else. Removing the app removes it.")
+        Line()
+        Item("Keys, sign-in and your details", "Encrypted with a key that this phone’s own hardware guards.")
+        Line()
+        Item("Spoken replies", "Made on this phone.")
         Line()
         Item("Passwords", "Never read or typed. A password shown as plain text on the screen can still be seen.")
     }
     Section("Asking first") {
-        Item("Before anything that can’t be undone", "It asks before it sends, calls, buys, deletes, installs or shares. It recognises English button names for now, so watch closely in other languages.")
+        Item("Before anything that can’t be undone", if (now.allowsEverything) "Switched off. It does everything without asking, as you chose under Control." else "It asks before it sends, calls, buys, deletes, installs or shares. It recognises English button names for now, so watch closely in other languages.", isProblem = now.allowsEverything)
     }
 }

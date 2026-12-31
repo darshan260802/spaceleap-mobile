@@ -187,7 +187,12 @@ class TaskRunner(
     } catch (error: ProviderError) { Outcome.Failed(error.message)
     } catch (error: CommandError) { Outcome.Failed(error.message.replaceFirstChar(Char::uppercase)) }
 
-    private suspend fun work() = (if (Sketch.isLikely(request)) sketch(mayDecline = true) else null) ?: loop()
+    /** The model was asked, because nothing known by heart did it. */
+    var hasThought = false
+        private set
+
+    private suspend fun work(): Outcome { hasThought = true; return thought() }
+    private suspend fun thought() = (if (Sketch.isLikely(request)) sketch(mayDecline = true) else null) ?: loop()
 
     /** What this task taught, if it went smoothly from start to finish. */
     suspend fun lesson(summary: String): Lesson? {

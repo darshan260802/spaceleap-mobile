@@ -15,11 +15,14 @@ import app.spaceleap.assistant.ListeningService
 import app.spaceleap.assistant.TalkActivity
 import app.spaceleap.core.Point
 import app.spaceleap.core.TalkKeyGate
+import app.spaceleap.ui.Ink
 import app.spaceleap.ui.OwnPointer
 import app.spaceleap.ui.PillWindow
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Android's side of reading the screen and acting on it. It does nothing by itself: requests come from `Assistant`. */
 class ControlService : AccessibilityService() {
@@ -30,13 +33,17 @@ class ControlService : AccessibilityService() {
     private var pill: PillWindow? = null
     private var pointer: OwnPointer? = null
     private var key: VolumeKey? = null
+    /** What is drawn over the screen for the user. */
+    var ink: Ink? = null
+        private set
     private var touchIsOursUntil = 0L
 
     override fun onServiceConnected() {
         instance = this
-        pill = PillWindow(this, assistant) { if (SystemClock.uptimeMillis() > touchIsOursUntil) assistant.userTouched() }
-        pointer = OwnPointer(this, scope)
-        key = VolumeKey(this, { assistant.settings.now.talkKey }, ::keyHeld)
+        pointer = OwnPointer(this, scope) { assistant.allowsEverything }
+        pill = PillWindow(this, assistant, { pointer?.place }) { if (SystemClock.uptimeMillis() > touchIsOursUntil) assistant.userTouched() }
+        ink = Ink(this, scope, { pill?.area }) { assistant.phase.isRunning }
+        key = VolumeKey(this, { assistant.settings.now.talkKey }, { if (assistant.settings.now.stopsWithKey) assistant.stopByKey() }, ::keyHeld)
         watchKeys()
         accessibilityButtonController.registerAccessibilityButtonCallback(object : AccessibilityButtonController.AccessibilityButtonCallback() {
             override fun onClicked(controller: AccessibilityButtonController) = startActivity(TalkActivity.intent(this@ControlService))
@@ -67,12 +74,13 @@ class ControlService : AccessibilityService() {
         pill.keyboardTop = keyboard?.let { window -> Rect().also(window::getBoundsInScreen).top }
     }
 
-    // Holding a volume key
+    // The volume key
 
     /** Android passes keys through here only while the user has chosen one. */
     fun watchKeys() {
         val filter = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-        serviceInfo = serviceInfo.apply { flags = if (assistant.settings.now.talkKey == TalkKey.OFF) flags and filter.inv() else flags or filter }
+        val now = assistant.settings.now
+        serviceInfo = serviceInfo.apply { flags = if (now.talkKey == TalkKey.OFF && !now.stopsWithKey) flags and filter.inv() else flags or filter }
     }
 
     override fun onKeyEvent(event: KeyEvent) = key?.handle(event) == true
@@ -91,6 +99,7 @@ class ControlService : AccessibilityService() {
         assistant.stop()
         pill?.close()
         pointer?.hide()
+        ink?.close()
         scope.cancel()
         assistant.controlChanged()
         return super.onUnbind(intent)
@@ -104,14 +113,26 @@ class ControlService : AccessibilityService() {
     fun showPill(isShown: Boolean) { pill?.isShown = isShown }
     fun startTyping() { pill?.startTyping() }
     fun placePill() { pill?.place() }
+    fun keepAwake(isOn: Boolean) { pill?.keepAwake(isOn) }
 
     /** Shows where Spaceleap is about to tap. Returns when the pointer is there. */
     suspend fun pointAt(place: Point) {
-        val settings = assistant.settings.now
-        val pointer = pointer?.takeIf { settings.showsPointer } ?: return
-        pointer.move(place, home = pill?.face ?: place, settings.pointerSpeed.milliseconds)
+        val pointer = shownPointer ?: return
+        pointer.move(place, home = pill?.face ?: place, assistant.settings.now.pointerSpeed.milliseconds)
         pointer.press()
     }
+
+    /** Lets the pointer go along while a line is drawn. */
+    suspend fun alongside(line: List<Point>, milliseconds: Long, action: suspend () -> Unit) = coroutineScope {
+        val pointer = shownPointer
+        if (pointer != null && line.isNotEmpty() && pointer.place == null) pointer.move(line.first(), home = pill?.face ?: line.first(), assistant.settings.now.pointerSpeed.milliseconds)
+        val company = pointer?.let { launch { it.follow(line, milliseconds) } }
+        action()
+        company?.join()
+        Unit
+    }
+
+    private val shownPointer get() = pointer?.takeIf { assistant.settings.now.showsPointer }
 
     fun hidePointer() { pointer?.hide() }
 

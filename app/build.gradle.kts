@@ -17,8 +17,10 @@ android {
         applicationId = "app.spaceleap.mobile"
         minSdk = 34
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
+        // Every phone with Android 14 has this one. `-Pemulator` adds the one emulators on a computer need, and 20 MB.
+        ndk { abiFilters += listOfNotNull("arm64-v8a", "x86_64".takeIf { providers.gradleProperty("emulator").isPresent }) }
     }
 
     signingConfigs {
@@ -39,6 +41,8 @@ android {
         }
     }
 
+    // Mapped from the APK as it is, so only the rows in use are read.
+    androidResources { noCompress += "bin" }
     testOptions.unitTests.isIncludeAndroidResources = true
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -54,6 +58,8 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime)
     implementation(libs.core.ktx)
+    implementation(libs.javascript.engine)
+    implementation(libs.onnx.runtime)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.test)

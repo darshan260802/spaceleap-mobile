@@ -84,10 +84,10 @@ private fun DrawScope.draw(voice: VoiceTrace, isStill: Boolean, strength: Float,
     light(1.25.dp, null) { far, sound -> ((0.5f + breath) * (1 - far).pow(1.6f)).let { rest -> rest + (0.95f - rest) * sound } }
 }
 
-/** Gold beside the character, silver further out. */
+/** Orange beside the character, silver further out. */
 private fun colour(far: Float): Color {
-    val gold = max(0f, 1 - far / 0.42f).pow(1.3f)
-    return Color(1f, 1 - 0.18f * gold, 1 - 0.55f * gold)
+    val warmth = max(0f, 1 - far / 0.42f).pow(1.3f)
+    return Color(1f, 1 - 0.52f * warmth, 1 - 0.74f * warmth)
 }
 
 /** The last moments of the voice, so a sound can be seen travelling. Used only while drawing, on the main thread. */

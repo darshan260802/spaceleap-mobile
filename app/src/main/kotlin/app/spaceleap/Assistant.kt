@@ -8,8 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Color
+import android.icu.text.Transliterator
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
@@ -21,37 +20,44 @@ import app.spaceleap.control.AppIndex
 import app.spaceleap.control.ControlService
 import app.spaceleap.control.LivePhone
 import app.spaceleap.core.Addressed
+import app.spaceleap.core.Aloud
 import app.spaceleap.core.Brand
+import app.spaceleap.core.Consent
+import app.spaceleap.core.Echo
 import app.spaceleap.core.Greeting
 import app.spaceleap.core.Instant
+import app.spaceleap.core.Interruption
 import app.spaceleap.core.JournalEntry
 import app.spaceleap.core.LocalPlan
+import app.spaceleap.core.MemoryAction
+import app.spaceleap.core.Noughts
 import app.spaceleap.core.Outcome
 import app.spaceleap.core.OwnAction
+import app.spaceleap.core.PersonalDetail
 import app.spaceleap.core.PromptBuilder
-import app.spaceleap.core.ProviderError
 import app.spaceleap.core.RiskRules
 import app.spaceleap.core.RunnerHooks
 import app.spaceleap.core.SoundAlike
+import app.spaceleap.core.SpokenPieces
+import app.spaceleap.core.SpokenQueue
 import app.spaceleap.core.SpokenRequest
 import app.spaceleap.core.SpokenTidy
 import app.spaceleap.core.TalkKeyGate
 import app.spaceleap.core.TaskRunner
+import app.spaceleap.core.Teaching
 import app.spaceleap.core.VoiceIntent
 import app.spaceleap.core.WakePhrase
 import app.spaceleap.core.Web
-import app.spaceleap.providers.ChatGptAuth
-import app.spaceleap.providers.ConnectionTester
-import app.spaceleap.providers.HttpModelClient
-import app.spaceleap.providers.PlanModel
 import app.spaceleap.providers.Secrets
-import app.spaceleap.providers.SignInService
 import app.spaceleap.ui.MainActivity
 import app.spaceleap.voice.Listener
+import app.spaceleap.voice.NaturalVoice
+import app.spaceleap.voice.PhoneVoice
 import app.spaceleap.voice.PhraseEar
 import app.spaceleap.voice.Speaker
+import app.spaceleap.voice.VoicePack
 import app.spaceleap.voice.WakeRecorder
-import java.io.ByteArrayOutputStream
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +65,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface Phase {
     data object Idle : Phase
@@ -72,58 +77,67 @@ sealed interface Phase {
     val isRunning get() = this !is Idle && this !is Finished
 }
 
-sealed interface TestState {
-    data object None : TestState
-    data object Running : TestState
-    data class Passed(val milliseconds: Long, val seesImages: Boolean) : TestState
-    data class Failed(val reason: String) : TestState
-}
+/** Something the microphone brought, and what became of it. Kept only while the app runs, for finding out why it did or didn't react. */
+data class Heard(val words: String, val result: String)
 
 /** Decides what every word, touch and button means right now. Lives on the main thread. */
 class Assistant(private val app: Application) {
     private val scope = MainScope()
     val settings = SettingsStore(app)
     private val secrets = Secrets(app)
-    private val auth = ChatGptAuth(app, secrets)
+    val access = ModelAccess(app, scope, settings, secrets)
     val apps = AppIndex(app)
     val updater = Updater(app, scope, settings)
     val wakeRecorder = WakeRecorder(app, scope)
+    val memory = MemoryStore(app, scope, secrets)
+    val shortcuts = Shortcuts(app, scope)
+    /** Whoever fetched the natural voices wants to hear one. */
+    val voicePack = VoicePack(app, scope) { change { now -> now.copy(replyVoice = now.replyVoice.ifEmpty { VoicePack.voices[1] }) } }
 
     // What the interface shows
 
     var isOpen by mutableStateOf(false); private set
     var phase by mutableStateOf<Phase>(Phase.Idle); private set
-    /** The model is being waited for, as opposed to something being done. */
-    var isThinking by mutableStateOf(false); private set
+    /** When the model was asked and hasn't answered yet, by the uptime clock. */
+    var thinkingSince by mutableStateOf<Long?>(null); private set
+    val isThinking get() = thinkingSince != null
     /** The request being worked on. */
     var request by mutableStateOf(""); private set
     var hint by mutableStateOf<String?>(null); private set
     /** Something heard that wasn't a request. */
     var passing by mutableStateOf<String?>(null); private set
+    /** The question is whether to keep personal details. */
+    var asksToSave by mutableStateOf(false); private set
     /** Goes up with every step, which makes the character leap. */
     var leaps by mutableIntStateOf(0); private set
+    var pokes by mutableIntStateOf(0); private set
     var hasControl by mutableStateOf(false); private set
-    var planEmail by mutableStateOf(auth.email); private set
-    var planModels by mutableStateOf<List<PlanModel>>(emptyList()); private set
-    var planProblem by mutableStateOf<String?>(null); private set
-    var isSigningIn by mutableStateOf(false); private set
-    var testState by mutableStateOf<TestState>(TestState.None); private set
     /** Why the wake phrase can't be waited for, in words for the user. */
     var wakeProblem by mutableStateOf<String?>(null); private set
+    var lately by mutableStateOf(emptyList<Heard>()); private set
     /** What the pill says while the microphone waits to be held. */
     val talkHint get() = if (settings.now.opening == Opening.WAITS) "Hold the mic to talk" else null
+    val isListening get() = listener.isOn
+    /** What the user is saying right now. The reply being read aloud may get into the microphone too, and that isn't theirs. */
+    val words get() = listener.words.takeUnless { speaker.isSpeaking && (' ' !in it.trim() || isEcho(it)) }.orEmpty()
+    val level get() = if (speaker.isSpeaking) 0f else listener.level
 
     private var run: Job? = null
     private var runner: TaskRunner? = null
     private val spoken = SpokenRequest()
+    private val pieces = SpokenPieces()
     private val earlier = ArrayDeque<Pair<Long, JournalEntry>>()
     private var decision: CompletableDeferred<Boolean>? = null
+    /** The step loosens one of Spaceleap's own protections, so it stays a question whatever else is allowed. */
+    private var isOwnStep = false
     private var question: CompletableDeferred<String?>? = null
     private var pauseCheck: Job? = null
     /** Asks whether what was heard was meant for Spaceleap. */
     private var meantCheck: Job? = null
+    private var meantCount = 0
     private var takeover: Job? = null
     private var goodbye: Job? = null
+    private var telling: Job? = null
     private var silences = 0
     /** When the user has been quiet for long enough that they are probably done. */
     private var actsAt = 0L
@@ -138,11 +152,24 @@ class Assistant(private val app: Application) {
     private var openedByTalk = false
 
     private var hasHeardPhrase = false
-    private val speaker = Speaker(app) { action -> scope.launch { action() } }
+
+    // Reading aloud
+    private val latinLetters by lazy { Transliterator.getInstance("Any-Latin; Latin-ASCII") }
+    private fun latin(text: String): String = latinLetters.transliterate(text)
+    private val phoneVoice = PhoneVoice(app) { action -> scope.launch { action() } }
+    private val naturalVoice = NaturalVoice(scope, voicePack, phoneVoice) { settings.now.replyVoice }
+    val speaker = Speaker(phoneVoice, naturalVoice, ::wentQuiet)
+    private val aloud = Aloud()
+    private val interruption = Interruption(::latin)
+    private var afterKey: String? = null
+    private var resumesListening = false
+    /** A "stop" silenced the reply before the phrase was even over. It is not meant for anything else. */
+    private var silencedAt = 0L
+
     val listener = Listener(app, scope, object : Listener.Events {
         override fun speechBegan() = this@Assistant.speechBegan()
         override fun hearing(text: String) = this@Assistant.hearing(text)
-        override fun heard(text: String, quietSince: Long) { this@Assistant.quietSince = quietSince; this@Assistant.heard(text, isDirect = talk != Talk.NONE) }
+        override fun heard(text: String, quietSince: Long) { this@Assistant.quietSince = quietSince; this@Assistant.heard(text) }
         override fun hesitated() { silences = 0; actsAt = maxOf(actsAt, SystemClock.uptimeMillis() + 1500); if (talk == Talk.CLOSING) endTalk() else releaseWhenDone() }
         override fun silence() = this@Assistant.silence()
         override fun failed(reason: String) { talk = Talk.NONE; hint = reason; release(); closeSoon() }
@@ -157,13 +184,13 @@ class Assistant(private val app: Application) {
         app.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) { if (intent.action == Intent.ACTION_SCREEN_OFF) ear.stop() else waitForPhrase() }
         }, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON) })
+        memory.prepare()
     }
 
     // Opening and closing
 
     val hasMicrophone get() = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val isDefaultAssistant get() = app.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
-    val hasModel get() = settings.now.provider.model.isNotBlank() && (settings.now.connection != Connection.CHATGPT || planEmail != null)
 
     fun controlChanged() {
         hasControl = ControlService.instance != null
@@ -173,6 +200,8 @@ class Assistant(private val app: Application) {
     /** The user called. Opens the pill, and listens unless they chose otherwise. Shows what is still missing when something is. */
     fun summon() {
         if (!open()) return
+        speaker.stop()
+        aloud.isMicOff = settings.now.opening == Opening.TYPES
         when (settings.now.opening) {
             Opening.LISTENS -> startListening()
             Opening.WAITS -> closeSoon()
@@ -182,7 +211,7 @@ class Assistant(private val app: Application) {
 
     private fun open(): Boolean {
         val control = ControlService.instance
-        if (control == null || !hasModel) {
+        if (control == null || !access.hasModel) {
             app.startActivity(MainActivity.intent(app))
             return false
         }
@@ -196,7 +225,8 @@ class Assistant(private val app: Application) {
         // Android lets the microphone be used later only if this starts now, while Spaceleap was just called.
         if (hasMicrophone) ListeningService.start(app)
         scope.launch(Dispatchers.Default) { apps.refresh() }
-        client().warmUp()
+        access.client().warmUp()
+        if (settings.now.speaksReplies) naturalVoice.prepare()
         updater.checkDaily()
         return true
     }
@@ -206,26 +236,32 @@ class Assistant(private val app: Application) {
         listener.stop()
         goodbye?.cancel()
         talk = Talk.NONE
+        // Doing everything without asking is meant for this time only.
+        trusts = null
+        interruption.clear()
+        afterKey = null
+        hint = null
         phase = Phase.Idle
         isOpen = false
-        ControlService.instance?.showPill(false)
+        ControlService.instance?.run { showPill(false); ink?.clear() }
         if (settings.now.wakePhrases.isEmpty()) ListeningService.stop(app)
         waitForPhrase()
     }
 
     fun startListening() {
         if (listener.isOn) return
-        speaker.stop()
         ear.stop()
         if (!hasMicrophone) { hint = "Allow the microphone in ${Brand.NAME}’s settings, or type instead."; return }
         if (!ListeningService.start(app)) return microphoneRefused()
         hint = null
         silences = 0
         goodbye?.cancel()
+        aloud.isMicOff = false
         listener.start(settings.now.language, settings.now.prefersOnDevice, listOf(Brand.NAME) + apps.names)
     }
 
     fun stopListening() {
+        resumesListening = false
         listener.stop()
         release()
         waitForPhrase()
@@ -233,10 +269,12 @@ class Assistant(private val app: Application) {
     }
 
     /** A tap on the microphone. When it is meant to be held, the tap says so. */
-    fun tapMicrophone() = when {
-        listener.isOn -> stopListening()
-        settings.now.opening == Opening.WAITS -> { hint = "Keep holding it while you talk"; closeSoon() }
-        else -> startListening()
+    fun tapMicrophone() {
+        when {
+            listener.isOn -> { stopListening(); aloud.isMicOff = true }
+            settings.now.opening == Opening.WAITS -> { tell("Keep holding it while you talk"); closeSoon() }
+            else -> { speaker.stop(); startListening() }
+        }
     }
 
     fun microphoneRefused() {
@@ -250,7 +288,7 @@ class Assistant(private val app: Application) {
     /** Closes by itself when nobody has needed it for a while. */
     private fun closeSoon() {
         goodbye?.cancel()
-        goodbye = scope.launch { delay(45_000); if (!phase.isRunning && talk == Talk.NONE) close() }
+        goodbye = scope.launch { delay(45_000); if (!phase.isRunning && talk == Talk.NONE && !speaker.isSpeaking) close() }
     }
 
     /** The microphone would only hear the keys, and the pill mustn't close under the user's fingers. */
@@ -263,6 +301,7 @@ class Assistant(private val app: Application) {
     private fun silence(): Boolean {
         if (talk == Talk.HELD) return true
         if (talk == Talk.CLOSING) { endTalk(); return listener.isOn }
+        if (speaker.isSpeaking) return true
         if (phase.isRunning) { release(); return true }
         silences += 1
         if (silences < 2) return true
@@ -271,12 +310,27 @@ class Assistant(private val app: Application) {
         return false
     }
 
+    /** Says something short in the bar and takes it back after a moment. */
+    private fun tell(text: String) {
+        hint = text
+        telling?.cancel()
+        telling = scope.launch { delay(3500); if (hint == text) hint = null }
+    }
+
+    /** The user tapped the character. */
+    fun poke() {
+        pokes += 1
+        if (phase == Phase.Idle) tell(POKED[(pokes - 1) % POKED.size])
+        if (!phase.isRunning) closeSoon()
+    }
+
     // Holding the microphone, or a key, to talk
 
     fun talk(event: TalkKeyGate.Event) {
         when (event) {
             TalkKeyGate.Event.BEGAN -> {
                 if (talk != Talk.NONE || wakeRecorder.isRecording) return
+                speaker.stop()
                 wasLive = listener.isOn
                 openedByTalk = !isOpen
                 // An open pill keeps what it shows, because this may be the answer to it.
@@ -304,6 +358,7 @@ class Assistant(private val app: Application) {
         talk = Talk.NONE
         talkEnd?.cancel()
         release()
+        afterKey?.let { afterKey = null; speak(it) }
         if (wasLive) return
         // What went wrong stays up to be read.
         val isQuiet = phase == Phase.Idle && hint == null
@@ -334,13 +389,14 @@ class Assistant(private val app: Application) {
         if (rest != null && !hasHeardPhrase) {
             hasHeardPhrase = true
             if (!open()) { hasHeardPhrase = false; return }
+            speaker.stop()
         }
         if (!isFinal || !hasHeardPhrase) return
         hasHeardPhrase = false
         ear.stop()
         quietSince = SystemClock.uptimeMillis()
         // One request can be said in the same breath. More, or a correction, needs the microphone.
-        if (!rest.isNullOrEmpty()) heard(rest, isDirect = true)
+        if (!rest.isNullOrEmpty()) act(rest, isDirect = true)
         if (settings.now.opening != Opening.WAITS || rest.isNullOrEmpty()) startListening() else waitForPhrase()
     }
 
@@ -356,7 +412,62 @@ class Assistant(private val app: Application) {
 
     fun cancelRecording() { wakeRecorder.cancel(); waitForPhrase() }
 
+    // Reading aloud, and being talked over
+
+    private fun speak(text: String, kind: SpokenQueue.Kind = SpokenQueue.Kind.REPLY) {
+        val now = settings.now
+        when (aloud.answer(now.speaksReplies, now.speaksWhenOff, isHeld = talk != Talk.NONE)) {
+            Aloud.Answer.NEVER -> return
+            Aloud.Answer.AFTER_KEY -> { if (kind == SpokenQueue.Kind.REPLY) afterKey = text; return }
+            Aloud.Answer.NOW -> Unit
+        }
+        if (!now.hearsOverReplies && listener.isOn) { resumesListening = true; listener.stop(); release() }
+        speaker.say(text, kind, now.language, now.replySpeed)
+    }
+
+    private fun wentQuiet() {
+        interruption.clear()
+        if (resumesListening) { resumesListening = false; if (isOpen) startListening() }
+        if (!phase.isRunning) closeSoon()
+    }
+
+    /** Lets the user hear the chosen voice. */
+    fun previewVoice() { if (speaker.isSpeaking) speaker.stop() else speaker.say("Hi! This is how I sound. Where to next?", SpokenQueue.Kind.REPLY, settings.now.language, settings.now.replySpeed) }
+
+    private fun isEcho(text: String) = Echo.isEcho(text, speaker.saying, ::latin)
+
+    /** A phrase that came in while a reply was being read. It may be the reply itself, talk in the room, or the user cutting in. */
+    private fun heardOverReply(text: String) {
+        speaker.soften(false)
+        val reply = speaker.saying
+        val own = Echo.without(reply, text, ::latin)
+        val step = (phase as? Phase.Confirming)?.reason.orEmpty()
+        when (interruption.judge(text, reply, situation, step, settings.now.care, isKnown(own), memory.isEnglish(own))) {
+            Interruption.Answer.NO -> Unit
+            Interruption.Answer.YES -> cutIn(interruption.take(own, SystemClock.uptimeMillis()))
+            Interruption.Answer.ASK -> {
+                val piece = interruption.keep(own, SystemClock.uptimeMillis())
+                scope.launch {
+                    val isMeant = isMeant(own, if (phase.isRunning) spoken.text else "", aloud = reply) == true
+                    if (isMeant && interruption.holds(piece)) cutIn(interruption.take(at = SystemClock.uptimeMillis())) else interruption.drop(piece)
+                }
+            }
+        }
+    }
+
+    private fun cutIn(words: String) {
+        val saidStop = Echo.saysStop(speaker.saying)
+        silencedAt = SystemClock.uptimeMillis()
+        speaker.stop()
+        // The reply had the word in it, so it may have been the reply that was heard.
+        if (saidStop && phase.isRunning && VoiceIntent.isStop(words, names)) return tell("Say “Stop” again to end the task")
+        act(words, isDirect = true)
+    }
+
     // Words
+
+    /** What Spaceleap answers to, besides its own name. */
+    private val names get() = settings.now.wakePhrases
 
     /** Typed words are meant exactly as they are. */
     fun typed(text: String) = deliver(text.trim(), isSpoken = false, isCertain = true)
@@ -364,7 +475,7 @@ class Assistant(private val app: Application) {
     private fun speechBegan() {
         goodbye?.cancel()
         // Once it is working, somebody talking is no reason to stop. `hearing` looks at what is said.
-        val runner = runner?.takeIf { spoken.isOpen && talk == Talk.NONE } ?: return
+        val runner = runner?.takeIf { spoken.isOpen && talk == Talk.NONE && !speaker.isSpeaking } ?: return
         pauseCheck?.cancel()
         runner.hold(SPEECH)
         // Noise that produces no words must not keep it waiting.
@@ -373,61 +484,111 @@ class Assistant(private val app: Application) {
 
     /** Work pauses only for words that sound like a correction, not for people talking nearby. */
     private fun hearing(text: String) {
-        if (phase.isRunning && !spoken.isOpen && talk == Talk.NONE && Addressed.judge(text, isWorking = true) == Addressed.Verdict.YES) runner?.hold(SPEECH)
+        if (talk != Talk.NONE) return
+        if (speaker.isSpeaking) {
+            if (isEcho(text)) return
+            if (VoiceIntent.isStop(text, names) && !Echo.saysStop(speaker.saying)) { silencedAt = SystemClock.uptimeMillis(); speaker.stop() } else if (' ' in text) speaker.soften(true)
+            return
+        }
+        if (phase.isRunning && !spoken.isOpen && (VoiceIntent.isStop(text, names) || Addressed.judge(text, isWorking = true, names = names) == Addressed.Verdict.YES)) runner?.hold(SPEECH)
+    }
+
+    private val situation get() = when (val now = phase) {
+        // After a question, even a bare "yes" is an answer.
+        is Phase.Finished -> if ("?" in now.text) VoiceIntent.Situation.ASKING else VoiceIntent.Situation.IDLE
+        Phase.Idle -> VoiceIntent.Situation.IDLE
+        is Phase.Working, Phase.Paused -> VoiceIntent.Situation.WORKING
+        is Phase.Confirming -> VoiceIntent.Situation.CONFIRMING
+        is Phase.Asking -> VoiceIntent.Situation.ASKING
+    }
+
+    private fun heard(text: String) {
+        silences = 0
+        val isDirect = talk != Talk.NONE
+        when {
+            isDirect -> act(text, isDirect = true)
+            speaker.isSpeaking -> { heardOverReply(text); releaseWhenDone() }
+            // The end of a reply reaches the microphone a moment after it was read.
+            speaker.hasJustSpoken -> if (isEcho(text)) releaseWhenDone() else act(Echo.without(speaker.saying, text, ::latin), isDirect = false)
+            else -> act(text, isDirect = false)
+        }
     }
 
     /** `isDirect` when the words can only have been meant for Spaceleap. */
-    private fun heard(text: String, isDirect: Boolean) {
-        silences = 0
-        val situation = when (val now = phase) {
-            // After a question, even a bare "yes" is an answer.
-            is Phase.Finished -> if ("?" in now.text) VoiceIntent.Situation.ASKING else VoiceIntent.Situation.IDLE
-            Phase.Idle -> VoiceIntent.Situation.IDLE
-            is Phase.Working, Phase.Paused -> VoiceIntent.Situation.WORKING
-            is Phase.Confirming -> VoiceIntent.Situation.CONFIRMING
-            is Phase.Asking -> VoiceIntent.Situation.ASKING
-        }
+    private fun act(text: String, isDirect: Boolean) {
+        val confirming = phase as? Phase.Confirming
         val byVoice = settings.now.approvesByVoice
-        when (val intent = VoiceIntent.read(text, situation, (phase as? Phase.Confirming)?.reason.orEmpty())) {
-            VoiceIntent.Ignore -> if (!phase.isRunning) letPass(text) else if (situation == VoiceIntent.Situation.CONFIRMING && byVoice) hint = SAY_IT
-            VoiceIntent.Stop -> { if (phase.isRunning) stop() else close(); if (talk != Talk.NONE) endTalk(); return }
+        val read = VoiceIntent.read(text, situation, confirming?.reason.orEmpty())
+        when (val intent = if (read is VoiceIntent.Say && VoiceIntent.isStop(text, names)) VoiceIntent.Stop else read) {
+            VoiceIntent.Ignore -> if (!phase.isRunning) letPass(text) else if (confirming != null && byVoice) hint = SAY_IT
+            VoiceIntent.Stop -> { stopFor(text); if (talk != Talk.NONE) endTalk(); return }
             VoiceIntent.Allow -> if (byVoice) decide(true) else hint = TAP_IT
             VoiceIntent.Deny -> decide(false)
-            is VoiceIntent.Say ->
-                if (phase !is Phase.Confirming) consider(intent.text, isDirect)
-                // Something said in the room isn't an answer. Only a clear correction takes the place of the step.
-                else if (isDirect || Addressed.judge(intent.text, isWorking = true) == Addressed.Verdict.YES) { runner?.steer(intent.text); decide(false) }
-                else hint = if (byVoice) SAY_IT else TAP_IT
+            is VoiceIntent.Say -> if (confirming != null) consent(intent.text, confirming.reason, isDirect) else consider(intent.text, isDirect)
         }
         if (talk == Talk.CLOSING) endTalk() else releaseWhenDone()
     }
 
+    /** Somebody said "stop". While something is going on it ends that, and otherwise the bar goes. */
+    private fun stopFor(words: String) {
+        note(words, "Stopped")
+        val wasReading = SystemClock.uptimeMillis() - silencedAt < 4000
+        when {
+            phase.isRunning -> { stop(); tell("I heard “${words.take(24)}”, so I stopped") }
+            wasReading -> closeSoon()
+            else -> close()
+        }
+    }
+
+    /** Anything but a plain yes or no in answer to a question. The model reads what was meant, in whatever words and language. */
+    private fun consent(words: String, step: String, isDirect: Boolean) {
+        val asked = decision ?: return
+        val byVoice = settings.now.approvesByVoice
+        val isClear = isDirect || Addressed.judge(words, isWorking = true, settings.now.care, names = names) == Addressed.Verdict.YES
+        fun askAgain() { hint = if (byVoice) SAY_IT else TAP_IT }
+        fun change() { runner?.steer(words); decide(false) }
+        scope.launch {
+            val meant = access.consent(words, step, request)
+            // Only for the question it was said to.
+            if (decision !== asked) return@launch
+            when (meant) {
+                Consent.ALLOW -> if (byVoice) decide(true) else hint = TAP_IT
+                Consent.DENY -> decide(false)
+                Consent.CHANGE -> change()
+                Consent.OTHER -> askAgain()
+                // Without an answer, only a clear correction takes the place of the step.
+                null -> if (isClear) change() else askAgain()
+            }
+        }
+    }
+
+    /** "Open the door" is no command it knows, only something it would look for on the screen. */
+    private fun isKnown(words: String) = plans(words).any { plan -> plan.steps.none { it.hasTarget } }
+
     /** Passes on what was meant for Spaceleap and leaves out people talking to each other. */
     private fun consider(words: String, isDirect: Boolean) {
+        // Only its name was called.
+        if (WakePhrase.isAlone(words, names)) { leaps += 1; return }
         // The request may still be growing. After that, words can only correct it.
         val isOpen = phase.isRunning && spoken.isOpen
         val isWorking = phase.isRunning && !spoken.isOpen
         val isAnswer = phase is Phase.Asking
-        // "Open the door" is no command it knows, only something it would look for on the screen.
-        val isKnown = !isDirect && plans(words).any { plan -> plan.steps.none { it.target != null } }
-        val verdict = if (isDirect) Addressed.Verdict.YES else Addressed.judge(words, isWorking, settings.now.care, isKnown)
+        val verdict = if (isDirect) Addressed.Verdict.YES else Addressed.judge(words, isWorking, settings.now.care, isKnown(words), memory.isEnglish(words), names)
         when {
-            verdict == Addressed.Verdict.NO && !(isAnswer && words.split(" ").size <= 3) -> if (!phase.isRunning) letPass(words)
-            verdict == Addressed.Verdict.UNSURE && (isWorking || isOpen) && !isAnswer -> {
-                // The work goes on while the model decides. Only words meant for it may change the task.
-                val asked = runner
-                if (isOpen) asked?.hold(MEANT)
-                scope.launch {
-                    // The rest of an unfinished sentence is more likely than not. While it works, a correction can be said again.
-                    val isMeant = isMeant(words, spoken.text) ?: isOpen
-                    if (isMeant && runner === asked && phase.isRunning) {
-                        deliver(words, isSpoken = true, isCertain = false)
-                        if (listener.words.isEmpty()) releaseWhenDone()
-                    }
-                    asked?.release(MEANT)
+            verdict == Addressed.Verdict.NO && !(isAnswer && words.split(" ").size <= 3) -> if (!phase.isRunning) letPass(words) else note(words, PASSED)
+            isAnswer -> deliver(words, isSpoken = true, isCertain = verdict == Addressed.Verdict.YES)
+            isOpen -> {
+                // Parts are added in the order they were said, however long it takes to tell whether each was meant.
+                val piece = pieces.add(words)
+                if (verdict == Addressed.Verdict.YES) return passOn(pieces.settle(piece, isMeant = true))
+                ask(words) { isMeant ->
+                    // The rest of an unfinished sentence is more likely than not.
+                    passOn(pieces.settle(piece, isMeant ?: true))
                 }
             }
-            verdict == Addressed.Verdict.UNSURE && !isAnswer -> {
+            // The work goes on while the model decides. Only words meant for it may change the task, and they can be said again.
+            verdict == Addressed.Verdict.UNSURE && isWorking -> ask(words, waits = false) { isMeant -> if (isMeant == true) deliver(words, isSpoken = true, isCertain = false) else note(words, PASSED) }
+            verdict == Addressed.Verdict.UNSURE -> {
                 // Reading the screen and thinking start now, and acting waits for the answer.
                 deliver(words, isSpoken = true, isCertain = false)
                 val asked = runner ?: return
@@ -438,20 +599,28 @@ class Assistant(private val app: Application) {
                     if (isMeant) asked.release(MEANT) else withdraw(words)
                 }
             }
-            else -> deliver(words, isSpoken = true, isCertain = verdict == Addressed.Verdict.YES)
+            else -> deliver(words, isSpoken = true, isCertain = true)
         }
     }
 
-    /** Whether the model thinks the words were meant for Spaceleap. Null when it gave no answer in time. */
-    private suspend fun isMeant(words: String, task: String): Boolean? {
-        val question = Addressed.question(words, task, recent().takeLast(4).map { "${it.action} -> ${it.outcome.take(80)}" }, frontApp().orEmpty())
-        val score = withTimeoutOrNull(6000) {
-            val reply = StringBuilder()
-            try { client().stream(question).collect(reply::append) } catch (_: ProviderError) { return@withTimeoutOrNull null }
-            Addressed.score(reply.toString())
+    /** Asks the model whether words were meant for the running task. `waits` holds the next step until it has answered. */
+    private fun ask(words: String, waits: Boolean = true, then: (Boolean?) -> Unit) {
+        val asked = runner
+        meantCount += 1
+        val reason = "$MEANT-$meantCount"
+        if (waits) asked?.hold(reason)
+        scope.launch {
+            val isMeant = isMeant(words, spoken.text)
+            if (runner === asked && phase.isRunning) { then(isMeant); if (listener.words.isEmpty()) releaseWhenDone() }
+            asked?.release(reason)
         }
-        return score?.let { it >= settings.now.care.least }
     }
+
+    private fun passOn(parts: List<SpokenPieces.Piece>) { for (part in parts) if (part.isMeant == true) deliver(part.text, isSpoken = true, isCertain = false) else note(part.text, PASSED) }
+
+    /** Whether the model thinks the words were meant for Spaceleap. Null when it gave no answer in time. */
+    private suspend fun isMeant(words: String, task: String, aloud: String = ""): Boolean? =
+        access.meantScore(words, task, recent().takeLast(4).map { "${it.action} -> ${it.outcome.take(80)}" }, frontApp().orEmpty(), aloud, names.firstOrNull().orEmpty())?.let { it >= settings.now.care.least }
 
     private fun frontApp() = ControlService.instance?.frontApp?.let(apps::nameOf)
 
@@ -466,9 +635,12 @@ class Assistant(private val app: Application) {
 
     /** Words that ask for nothing stay up for a moment, so it is clear they were heard. */
     private fun letPass(text: String) {
+        note(text, PASSED)
         passing = text
         scope.launch { delay(1600); if (passing == text) passing = null }
     }
+
+    private fun note(words: String, result: String) { lately = (listOf(Heard(words, result)) + lately).take(12) }
 
     /** Thinking starts at the first pause. Acting waits until the user has probably finished, because people pause in the middle of a sentence. */
     private fun releaseWhenDone() {
@@ -485,6 +657,7 @@ class Assistant(private val app: Application) {
         if (text.isEmpty()) return
         hint = null
         passing = null
+        if (isSpoken) note(text, "Taken as a request")
         question?.takeIf { phase is Phase.Asking }?.let { question = null; phase = Phase.Working("Continuing"); it.complete(text); return }
         if (!phase.isRunning) Greeting.reply(text)?.let { leaps += 1; request = ""; finish(Outcome.Done(it)); return }
         when (val next = spoken.add(SpokenTidy.withoutEnding(text), phase.isRunning)) {
@@ -500,15 +673,20 @@ class Assistant(private val app: Application) {
         run?.cancel()
         meantCheck?.cancel()
         settleQuestions()
+        pieces.clear()
+        speaker.stop()
         goodbye?.cancel()
         request = task
-        isThinking = true
+        thinkingSince = SystemClock.uptimeMillis()
         phase = Phase.Working("Looking at your screen")
+        control.keepAwake(true)
+        // Arrows from before have done their job. A board or a picture stays, because this may be about it.
+        control.ink?.clearPassing()
 
         val now = settings.now
-        val prompt = PromptBuilder(now.customInstructions, isHeard = !isCertain, own = ownSettings)
+        val prompt = PromptBuilder(now.customInstructions, isHeard = !isCertain, own = ownSettings, isSpoken = now.speaksReplies, remembers = now.remembers)
         val hooks = Hooks()
-        val next = TaskRunner(LivePhone(control, apps), client(), prompt, RiskRules(now.blockedApps, prompt.space), hooks, recent())
+        val next = TaskRunner(LivePhone(control, apps), access.client(), prompt, RiskRules(now.blockedApps, prompt.space), hooks, recent(), thinkingLimit = now.thinkingLimit.takeIf { it > 0 }?.minutes)
         hooks.owner = next
         runner = next
         val plans = plans(task)
@@ -524,27 +702,39 @@ class Assistant(private val app: Application) {
                 Outcome.Failed("Something went wrong: ${error.message ?: error.javaClass.simpleName}")
             }
             if (runner !== next) return@launch
+            // The task is done either way, so a slip in here changes nothing about its result.
+            try { learn(next, outcome) } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+            if (runner !== next) return@launch
             remember(outcome)
             finish(outcome)
         }
         if (!now.keepsListening && isSpoken && talk == Talk.NONE) scope.launch { listener.stop() }
     }
 
-    /** What can be done for these words without asking the model. */
-    private fun plans(task: String): List<LocalPlan> = Web.plans(task) { apps.exactName(it) != null } + listOfNotNull(Instant.plan(task, apps::exactName))
+    /** What can be done for these words without asking the model. The user's own way of doing something always goes first, and the model follows it. */
+    private fun plans(task: String): List<LocalPlan> = if (settings.now.remembers && memory.hasWay(task)) emptyList() else
+        listOfNotNull(Noughts.plan(task, ControlService.instance?.ink?.drawings.orEmpty())) + Web.plans(task) { apps.exactName(it) != null } +
+            listOfNotNull(Instant.plan(task, apps::exactName)) + if (settings.now.learnsTasks) shortcuts.plans(task) else emptyList()
 
-    private fun client() = HttpModelClient(settings.now.provider) { secret() }
-
-    private suspend fun secret() = if (settings.now.connection == Connection.CHATGPT) auth.accessToken() else secrets.read(settings.now.connection.secret)
+    /** What this task taught: how the user wants it done, and whether it can be repeated without the model. */
+    private suspend fun learn(runner: TaskRunner, outcome: Outcome) {
+        val now = settings.now
+        val isDone = outcome is Outcome.Done
+        // A shortcut that no longer works is forgotten, so the next time teaches it anew.
+        runner.lessonId?.let { if (runner.hasThought) shortcuts.forget(it) }
+        if (outcome is Outcome.Done && now.learnsTasks && runner.hasThought) {
+            val lesson = runner.lesson(outcome.text)
+            if (lesson != null) shortcuts.add(lesson)
+            shortcuts.note = if (lesson == null) runner.trailIssue else null
+        }
+        if (!now.remembers || outcome == Outcome.Overheard) return
+        memory.finished(runner.request, isDone, runner.used)
+        if (isDone && !runner.hasLearned) Teaching.steps(runner.guidance)?.let { memory.perform(MemoryAction.Learn(runner.request, it)) }
+    }
 
     private fun finish(outcome: Outcome) {
-        meantCheck?.cancel()
-        runner = null
-        run = null
-        takeover?.cancel()
-        isThinking = false
+        ended()
         silences = 0
-        ControlService.instance?.hidePointer()
         closeSoon()
         val text = when (outcome) {
             is Outcome.Done -> outcome.text
@@ -553,15 +743,6 @@ class Assistant(private val app: Application) {
         }
         phase = Phase.Finished(text, outcome is Outcome.Done)
         speak(text)
-    }
-
-    private fun speak(text: String) {
-        if (!settings.now.speaksReplies) return
-        // It would hear itself.
-        val wasListening = listener.isOn
-        listener.stop()
-        release()
-        speaker.say(text, settings.now.language) { if (wasListening && isOpen) startListening() }
     }
 
     /** Ends the task at once. The pill stays, for whatever comes next. */
@@ -573,29 +754,49 @@ class Assistant(private val app: Application) {
         abandon()
         phase = Phase.Idle
         silences = 0
-        ControlService.instance?.hidePointer()
         closeSoon()
+    }
+
+    /** Volume down, twice. It also ends doing everything without asking. */
+    fun stopByKey() {
+        trusts = null
+        if (!phase.isRunning) return speaker.stop()
+        stop()
+        tell("Stopped")
     }
 
     private fun abandon() {
         run?.cancel()
+        settleQuestions()
+        ended()
+    }
+
+    private fun ended() {
         meantCheck?.cancel()
         runner = null
         run = null
-        settleQuestions()
         takeover?.cancel()
-        isThinking = false
+        pieces.clear()
+        thinkingSince = null
+        ControlService.instance?.run { hidePointer(); keepAwake(false) }
     }
 
     private fun remember(outcome: Outcome?) {
         val text = when (outcome) { is Outcome.Done -> "done: ${outcome.text}"; is Outcome.Failed -> "failed: ${outcome.text}"; null -> "stopped by the user"; Outcome.Overheard -> return }
         val place = frontApp()?.let { " [in $it]" }.orEmpty()
         val steps = runner?.steps.orEmpty().ifEmpty { null }?.joinToString("; ", " [steps: ", "]").orEmpty()
-        earlier.addLast(SystemClock.elapsedRealtime() to JournalEntry(request, text + place + steps))
+        earlier.addLast(System.currentTimeMillis() to JournalEntry(request, text + place + steps))
         if (earlier.size > 12) earlier.removeFirst()
     }
 
-    private fun recent(): List<JournalEntry> = earlier.filter { it.first > SystemClock.elapsedRealtime() - 1_800_000 }.takeLast(10).map { it.second }
+    private fun known() = earlier.filter { it.first > System.currentTimeMillis() - 1_800_000 }.takeLast(10)
+    private fun recent(): List<JournalEntry> = known().map { it.second }
+
+    fun forgetEverything() {
+        memory.forgetEverything()
+        shortcuts.forgetAll()
+        earlier.clear()
+    }
 
     /** The user touched the screen while a task was running, so they go first. */
     fun userTouched() {
@@ -608,6 +809,20 @@ class Assistant(private val app: Application) {
 
     // Questions
 
+    /** What the user chose with the shield, until the bar closes. Null leaves it to the settings. No request can change it. */
+    private var trusts by mutableStateOf<Boolean?>(null)
+    /** It does everything without asking. Blocked apps, passwords and its own protections stay out of it. */
+    val allowsEverything get() = trusts ?: settings.now.allowsEverything
+
+    fun trust(isOn: Boolean) {
+        trusts = isOn
+        if (isOn && phase is Phase.Confirming && !isOwnStep) decide(true)
+        tell(if (isOn) "I won’t ask until you close me" else "I’ll ask first again")
+        if (!phase.isRunning) closeSoon()
+    }
+
+    fun explainTrust() = tell("Hold the shield to allow everything")
+
     fun decide(isAllowed: Boolean) {
         val waiting = decision ?: return
         decision = null
@@ -616,29 +831,37 @@ class Assistant(private val app: Application) {
         waiting.complete(isAllowed)
     }
 
+    fun decideSaving(isAllowed: Boolean) = typed(if (isAllowed) "Yes" else "No")
+
     private fun settleQuestions() {
         decision?.complete(false); decision = null
         question?.complete(null); question = null
+        asksToSave = false
     }
 
     /** Makes sure an answer can be heard. A task started by typing or by holding the microphone leaves it off. */
-    private fun listenForAnswer() { if (settings.now.opening == Opening.LISTENS && talk == Talk.NONE) startListening() }
+    private fun listenForAnswer() { if (settings.now.opening == Opening.LISTENS && talk == Talk.NONE && !aloud.isMicOff) startListening() }
 
     private inner class Hooks : RunnerHooks {
         /** Late news from a task that was replaced is ignored. */
         var owner: TaskRunner? = null
         private inline fun show(action: () -> Unit) { if (owner === runner && phase.isRunning) action() }
 
-        override fun thinking() = show { isThinking = true; phase = Phase.Working("Thinking") }
-        override fun step(text: String) = show { isThinking = false; spoken.acted(); leaps += 1; phase = Phase.Working(text) }
-        override fun note(text: String) = show { phase = Phase.Working(text) }
+        override fun thinking() = show { if (thinkingSince == null) thinkingSince = SystemClock.uptimeMillis(); phase = Phase.Working("Thinking") }
+        override fun step(text: String) = show { thinkingSince = null; spoken.acted(); leaps += 1; phase = Phase.Working(text) }
+        override fun note(text: String) = show { thinkingSince = null; phase = Phase.Working(text); speak(text, SpokenQueue.Kind.UPDATE) }
         override fun paused(isPaused: Boolean) = show { phase = if (isPaused) Phase.Paused else Phase.Working("Looking at your screen") }
         override fun heard(text: String) = show { spoken.correct(text); request = text }
         override suspend fun own(action: OwnAction) = perform(action)
 
-        override suspend fun confirm(reason: String): Boolean {
+        override suspend fun confirm(reason: String) = allowsEverything || mayI(reason, isOwn = false)
+        override suspend fun confirmOwn(reason: String) = mayI(reason, isOwn = true)
+
+        private suspend fun mayI(reason: String, isOwn: Boolean): Boolean {
             val answer = CompletableDeferred<Boolean>()
             decision = answer
+            isOwnStep = isOwn
+            thinkingSince = null
             phase = Phase.Confirming(reason)
             if (settings.now.approvesByVoice) listenForAnswer()
             hint = if (settings.now.approvesByVoice) "Or say “Go ahead”" else null
@@ -649,22 +872,39 @@ class Assistant(private val app: Application) {
         override suspend fun ask(question: String): String? {
             val answer = CompletableDeferred<String?>()
             this@Assistant.question = answer
+            thinkingSince = null
             phase = Phase.Asking(question)
             listenForAnswer()
             speak(question)
             return answer.await()
         }
+
+        // The memory
+
+        override suspend fun memorize(action: MemoryAction) = if (settings.now.remembers) memory.perform(action) else "the memory is switched off"
+        override suspend fun save(question: String, details: List<PersonalDetail>): Boolean {
+            if (!settings.now.remembers) return false
+            asksToSave = true
+            val isYes = try { ask(question)?.let(PersonalDetail::isYes) == true } finally { asksToSave = false }
+            if (isYes) memory.save(details)
+            return isYes
+        }
+        override suspend fun recall() = memory.savedDetails()
+        override suspend fun notes(task: String) = memory.notes(task, recent = known().firstOrNull()?.first ?: Long.MAX_VALUE)
+        override suspend fun search(words: String) = memory.search(words)
     }
 
-    // Settings and connecting a model
+    // Settings
 
     fun change(edit: (Settings) -> Settings) {
         val before = settings.now
         settings.update(edit)
         val now = settings.now
-        if (now.provider != before.provider || now.connection != before.connection) testState = TestState.None
-        if (now.talkKey != before.talkKey) ControlService.instance?.watchKeys()
+        if (now.provider != before.provider || now.connection != before.connection) access.changed()
+        if (now.talkKey != before.talkKey || now.stopsWithKey != before.stopsWithKey) ControlService.instance?.watchKeys()
         if (now.barPlace != before.barPlace) ControlService.instance?.placePill()
+        if (now.allowsEverything != before.allowsEverything) trusts = null
+        if (now.replyVoice != before.replyVoice || now.replySpeed != before.replySpeed) speaker.stop()
         if (now.wakePhrases != before.wakePhrases || now.language != before.language) {
             ear.stop()
             wakeProblem = null
@@ -675,52 +915,13 @@ class Assistant(private val app: Application) {
         if (now.opening == Opening.WAITS && before.opening != Opening.WAITS && talk == Talk.NONE && listener.isOn) listener.stop()
     }
 
-    fun key() = if (settings.now.connection == Connection.CHATGPT) "" else secrets.read(settings.now.connection.secret)
-    fun saveKey(value: String) { if (settings.now.connection != Connection.CHATGPT) secrets.write(settings.now.connection.secret, value.trim()); testState = TestState.None }
-
-    fun signIn() {
-        if (isSigningIn) return
-        isSigningIn = true
-        planProblem = null
-        val waiting = Intent(app, SignInService::class.java)
-        app.startForegroundService(waiting)
-        scope.launch {
-            try { planEmail = auth.signIn(); loadModels() } catch (error: ProviderError) { planProblem = error.message } finally { isSigningIn = false; app.stopService(waiting) }
-        }
-    }
-
-    fun signOut() { scope.launch { auth.signOut(); planEmail = null; planModels = emptyList() } }
-
-    suspend fun loadModels() {
-        if (planEmail == null) return
-        try {
-            planModels = auth.models()
-            planProblem = null
-            if (settings.now.chatGpt.model.isEmpty()) planModels.firstOrNull()?.let { first -> settings.update { it.copy(chatGpt = it.chatGpt.copy(model = first.id)) } }
-        } catch (error: ProviderError) { planProblem = error.message; planEmail = auth.email }
-    }
-
-    fun test() {
-        val config = settings.now.provider
-        testState = TestState.Running
-        scope.launch {
-            testState = try {
-                val report = ConnectionTester.find(config, green()) { secret() }
-                if (settings.now.provider == config) settings.update { it.with(report.config) }
-                TestState.Passed(report.milliseconds, report.seesImages)
-            } catch (error: ProviderError) { TestState.Failed(error.message) }
-        }
-    }
-
-    private fun green(): ByteArray = ByteArrayOutputStream().also { out ->
-        Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(0, 166, 51)) }.compress(Bitmap.CompressFormat.JPEG, 80, out)
-    }.toByteArray()
-
     private companion object {
         const val SPEECH = "speech"
         const val MEANT = "meant"
         const val TOUCH = "touch"
         const val SAY_IT = "Say “Go ahead” or “Don’t”"
         const val TAP_IT = "Tap Allow to continue"
+        const val PASSED = "Not taken as meant for me"
+        val POKED = listOf("Hi! Where to?", "That tickles!", "I’m all yours", "Again? Fine by me")
     }
 }

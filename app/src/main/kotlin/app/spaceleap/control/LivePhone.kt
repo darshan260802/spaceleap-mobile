@@ -19,6 +19,7 @@ import app.spaceleap.core.CommandError
 import app.spaceleap.core.CoordinateSpace
 import app.spaceleap.core.Direction
 import app.spaceleap.core.Expectation
+import app.spaceleap.core.Mark
 import app.spaceleap.core.Phone
 import app.spaceleap.core.PhoneKey
 import app.spaceleap.core.PictureUse
@@ -26,12 +27,15 @@ import app.spaceleap.core.Point
 import app.spaceleap.core.Rect
 import app.spaceleap.core.ScreenElement
 import app.spaceleap.core.Snapshot
+import app.spaceleap.core.Strokes
 import app.spaceleap.core.TapKind
 import app.spaceleap.core.Target
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -41,6 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The real phone, read and used through the accessibility service. */
 class LivePhone(private val service: ControlService, private val apps: AppIndex) : Phone {
     private val pictures = Pictures(service)
+    private val box = DrawingBox(service)
     private var nodes: Map<String, AccessibilityNodeInfo> = emptyMap()
     private var actedAt = 0L
 
@@ -59,7 +64,7 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
     override suspend fun snapshot(closeUp: Rect?, picture: PictureUse): Snapshot = withContext(Dispatchers.Default) {
         val reading = read()
         nodes = reading.nodes
-        val base = Snapshot(apps.nameOf(reading.appId), reading.appId, reading.title, reading.elements, page = reading.page, facts = facts(), isKeyboardUp = reading.isKeyboardUp)
+        val base = Snapshot(apps.nameOf(reading.appId), reading.appId, reading.title, reading.elements, page = reading.page, facts = facts(), isKeyboardUp = reading.isKeyboardUp, drawings = withContext(Dispatchers.Main) { service.ink?.drawings.orEmpty() })
         if (picture == PictureUse.NONE || (picture == PictureUse.IF_NEEDED && base.isWellDescribed)) return@withContext base
         when (val shot = pictures.take(reading.windowId)) {
             is Pictures.Shot.Taken -> base.copy(overview = Pictures.overview(shot.bitmap, reading.frame), closeUp = closeUp?.let { Pictures.closeUp(shot.bitmap, reading.frame, it) })
@@ -116,6 +121,8 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
     // Acting
 
     override suspend fun perform(command: Command, snapshot: Snapshot, space: CoordinateSpace) {
+        // What only pointed something out has done its job once it is really tapped.
+        if (command !is Command.Show && command != Command.Clear) service.ink?.clearPassing()
         try {
             when (command) {
                 is Command.Tap -> tap(command.kind, command.target, snapshot, space)
@@ -126,9 +133,47 @@ class LivePhone(private val service: ControlService, private val apps: AppIndex)
                 is Command.Key -> press(command.key)
                 is Command.Open -> open(command.app)
                 is Command.Url -> open(command.address.toUri())
+                is Command.Show -> show(command.mark)
+                Command.Clear -> service.ink?.clear()
+                is Command.Stroke -> draw(listOf(command.points.map { spot(it, snapshot, space) }), isSmooth = true)
+                is Command.Shade -> {
+                    val corners = command.corners.map { spot(it, snapshot, space) }
+                    // The distance is in the model's numbers too.
+                    val first = command.corners[0]
+                    val gap = spot(first, snapshot, space).let { from -> snapshot.screenPoint(Point(first.x + command.gap, first.y), space)?.let { abs(it.x - from.x) } } ?: (command.gap * screen.second)
+                    draw(Strokes.shade(corners, gap.coerceAtLeast(2.0)), isSmooth = false)
+                }
                 else -> Unit
             }
-        } finally { actedAt = SystemClock.uptimeMillis() }
+        } finally { if (command !is Command.Show && command != Command.Clear) actedAt = SystemClock.uptimeMillis() }
+    }
+
+    override val screen get() = (service.ink?.screen ?: Rect(0.0, 0.0, 1080.0, 2340.0)) to service.resources.displayMetrics.density.toDouble()
+
+    override suspend fun evaluate(script: String) = box.run(script)
+
+    private fun show(mark: Mark) {
+        val ink = service.ink ?: throw CommandError("nothing can be drawn now")
+        val node = ((mark as? Mark.Around)?.place as? Mark.Place.Element)?.let { node(it.id) }
+        ink.show(mark, node, node?.frame())
+    }
+
+    private fun spot(point: Point, snapshot: Snapshot, space: CoordinateSpace) = snapshot.screenPoint(point, space) ?: throw CommandError("that point is outside the image")
+
+    /** Moves the app's own brush. The lines follow each other in one go, as a hand would draw them. */
+    private suspend fun draw(lines: List<List<Point>>, isSmooth: Boolean) {
+        for (group in lines.filter(List<Point>::isNotEmpty).chunked(GestureDescription.getMaxStrokeCount().coerceAtMost(8))) {
+            var start = 0L
+            val strokes = group.map { points ->
+                val line = if (isSmooth) Strokes.smooth(points) else points
+                val path = Path().apply { line.forEachIndexed { index, point -> if (index == 0) moveTo(point.x.toFloat(), point.y.toFloat()) else lineTo(point.x.toFloat(), point.y.toFloat()) } }
+                val length = line.zipWithNext { one, other -> hypot(other.x - one.x, other.y - one.y) }.sum()
+                // Slow enough for a brush to keep up with.
+                val time = (length / screen.second * 1.6).toLong().coerceIn(70, 8000)
+                StrokeDescription(path, start, time).also { start += time + 30 }
+            }
+            service.alongside(group.flatten(), start) { gesture(*strokes.toTypedArray()) }
+        }
     }
 
     /** The control as it is now. Throws instead of using an old position. */

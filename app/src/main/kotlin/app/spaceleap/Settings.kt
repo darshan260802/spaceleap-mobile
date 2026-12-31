@@ -10,6 +10,7 @@ import app.spaceleap.core.Addressed
 import app.spaceleap.core.Patience
 import app.spaceleap.core.ProviderConfig
 import app.spaceleap.core.ProviderKind
+import app.spaceleap.core.SetupProgress
 import app.spaceleap.core.WakePhrase
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -53,6 +54,13 @@ data class Settings(
     /** Goes on listening while it works, so "Stop" and corrections are heard. */
     val keepsListening: Boolean = true,
     val speaksReplies: Boolean = false,
+    /** Also when the user switched the microphone off. */
+    val speaksWhenOff: Boolean = false,
+    /** Listens while it reads aloud, so the user can cut in. */
+    val hearsOverReplies: Boolean = true,
+    /** Name of the natural voice, such as "F2". Empty for the phone's own. */
+    val replyVoice: String = "",
+    val replySpeed: Float = 1f,
     /** Off at first: any voice nearby could give it. */
     val approvesByVoice: Boolean = false,
     /** Listen for a phrase that opens Spaceleap. */
@@ -61,7 +69,17 @@ data class Settings(
     /** How the recogniser wrote the phrase when it was recorded. Empty until then, and until then it can't be used. */
     val wakeHeard: List<String> = emptyList(),
 
-    /** Shows a golden pointer where it taps. */
+    /** Get to know the user, and repeat what worked without waiting for the model. */
+    val remembers: Boolean = true,
+    val learnsTasks: Boolean = true,
+    /** Minutes the model may think before its first word. 0 for as long as it needs. */
+    val thinkingLimit: Int = 0,
+
+    /** Never asks before sending, buying, deleting and the like. Only the user's own hand can change this, never a request. */
+    val allowsEverything: Boolean = false,
+    /** Two quick presses of Volume down stop a task. */
+    val stopsWithKey: Boolean = false,
+    /** Shows an orange pointer where it taps. */
     val showsPointer: Boolean = true,
     val pointerSpeed: PointerSpeed = PointerSpeed.FAST,
     /** Where the user put the pill: the middle of its first line, from 0 at the top of the screen to 1 at the bottom. Null for the usual place. */
@@ -74,6 +92,8 @@ data class Settings(
 
     val checksUpdates: Boolean = true,
     val updatesCheckedAt: Long = 0,
+    /** Versions up to 0.2.0 never wrote this, so after an update the setup is shown once. */
+    val setup: SetupProgress = SetupProgress(),
 ) {
     val provider get() = when (connection) { Connection.CHATGPT -> chatGpt; Connection.OPENAI -> openAi; Connection.ANTHROPIC -> anthropic }
 

@@ -24,7 +24,10 @@ private fun grey(level: Float) = Color(level, level, level)
 @OptIn(ExperimentalTextApi::class)
 private val figtree = FontFamily(listOf(400, 500, 600, 700).map { Font(R.font.figtree, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 
-/** Black, white and silver. Gold belongs to the character, and to warnings it needs the user to see. */
+/** Doing everything without asking has a colour of its own: the shield, the moon and the stars behind the pointer. */
+internal val gold = Color(1f, 0.79f, 0.32f)
+
+/** Black, white and silver. Orange belongs to the character and what it draws, and gold to what the user needs to notice. */
 private val night = darkColorScheme(
     primary = grey(0.96f), onPrimary = grey(0.06f), secondary = grey(0.8f), onSecondary = grey(0.06f), secondaryContainer = grey(0.24f), onSecondaryContainer = grey(0.96f),
     background = Color.Black, onBackground = grey(0.96f), surface = Color.Black, onSurface = grey(0.96f), surfaceVariant = grey(0.16f), onSurfaceVariant = grey(0.66f),

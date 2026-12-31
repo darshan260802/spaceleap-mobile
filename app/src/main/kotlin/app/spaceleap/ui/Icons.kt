@@ -23,6 +23,10 @@ object Icons {
     val Spark = icon("M12 3.500c.6 5.200 3.300 7.900 8.500 8.500c-5.200.6-7.900 3.300-8.500 8.500c-.6-5.200-3.300-7.900-8.500-8.500c5.200-.6 7.900-3.300 8.500-8.500z")
     val Pointer = icon("M5 4.500l14.500 6.200-6 2.300-2.300 6.200z")
     val Shield = icon("M12 3.500l7 2.800v5.200c0 4.300-2.800 7.500-7 9c-4.200-1.500-7-4.700-7-9V6.300zM9 11.800l2.200 2.200 4-4.200")
+    /** Without the tick: it still asks. */
+    val ShieldOpen = icon("M12 3.500l7 2.800v5.200c0 4.300-2.800 7.500-7 9c-4.200-1.500-7-4.700-7-9V6.300z")
+    val Memory = icon("M12 6.300c-1.900-1.500-4.600-1.900-8-1.600v13.200c3.400-.3 6.100.2 8 1.700c1.900-1.500 4.600-2 8-1.700V4.700c-3.400-.3-6.100.1-8 1.600zM12 6.300v13.300")
+    val Play = icon("M8.500 6l9.500 6-9.500 6z")
     val Stop = icon("M8 8h8v8H8z", isFilled = true)
 
     private fun icon(path: String, isFilled: Boolean = false) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

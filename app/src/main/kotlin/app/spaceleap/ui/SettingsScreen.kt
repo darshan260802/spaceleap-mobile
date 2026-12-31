@@ -47,21 +47,25 @@ import androidx.compose.ui.unit.sp
 import app.spaceleap.Assistant
 import app.spaceleap.Updater
 import app.spaceleap.core.Brand
+import app.spaceleap.core.SetupStep
 
-/** `word` is what the page is called in commands. The same five pages as on the Mac. */
+/** `word` is what the page is called in commands. The same six pages as on the Mac. */
 enum class Page(val word: String, val title: String, val about: String, internal val icon: ImageVector) {
     GENERAL("general", "General", "Your preferences, updates, permissions", Icons.Sliders),
-    VOICE("voice", "Voice", "Listening, language, hands-free", Icons.Voice),
+    VOICE("voice", "Voice", "Listening, spoken replies, hands-free", Icons.Voice),
+    MEMORY("memory", "Memory", "What it knows about you and has learned", Icons.Memory),
     MODEL("model", "Model", "The AI it thinks with", Icons.Spark),
-    CONTROL("control", "Control", "Its pointer, and apps it leaves alone", Icons.Pointer),
+    CONTROL("control", "Control", "Pointer, stopping it, asking first", Icons.Pointer),
     PRIVACY("privacy", "Privacy", "What is sent and what stays here", Icons.Shield);
 
     companion object { fun of(word: String?) = entries.firstOrNull { it.word == word } }
 }
 
-@Composable fun SettingsScreen(assistant: Assistant, visits: Int, page: Page?, go: (Page?) -> Unit, links: SettingsLinks) {
+/** `setup` is the step the setup begins with, or null once it is over. */
+@Composable fun SettingsScreen(assistant: Assistant, visits: Int, page: Page?, go: (Page?) -> Unit, links: SettingsLinks, setup: SetupStep? = null, endSetup: () -> Unit = {}) {
     // Read again on every visit, because the permissions are given elsewhere.
     val steps = remember(visits, assistant.hasControl) { listOf(assistant.hasMicrophone, assistant.hasControl, assistant.isDefaultAssistant) }
+    if (setup != null) return SetupScreen(assistant, steps, links, setup, endSetup)
     BackHandler(page != null) { go(null) }
     AnimatedContent(page, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), transitionSpec = {
         // Deeper comes in from the right and goes back there, as in the phone's own settings.
@@ -76,8 +80,9 @@ enum class Page(val word: String, val title: String, val about: String, internal
                 }
                 Cards {
                     when (shown) {
-                        Page.GENERAL -> GeneralPage(assistant) { Permissions(steps, links) }
+                        Page.GENERAL -> GeneralPage(assistant, links) { Permissions(steps, links) }
                         Page.VOICE -> VoicePage(assistant)
+                        Page.MEMORY -> MemoryPage(assistant)
                         Page.MODEL -> ModelPage(assistant)
                         Page.CONTROL -> ControlPage(assistant)
                         Page.PRIVACY -> PrivacyPage(assistant)
@@ -88,10 +93,10 @@ enum class Page(val word: String, val title: String, val about: String, internal
     }
 }
 
-@Composable private fun Cards(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(16.dp, 16.dp, 16.dp, 28.dp), Arrangement.spacedBy(24.dp), content = content)
+@Composable internal fun Cards(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(16.dp, 16.dp, 16.dp, 28.dp), Arrangement.spacedBy(24.dp), content = content)
 
 @Composable private fun Home(assistant: Assistant, steps: List<Boolean>, go: (Page?) -> Unit, links: SettingsLinks) {
-    val isReady = steps[0] && steps[1] && assistant.hasModel
+    val isReady = steps[0] && steps[1] && assistant.access.hasModel
     Header(isReady, assistant::summon)
     Cards {
         // Only while something is missing. Afterwards they are found under General.
@@ -101,7 +106,7 @@ enum class Page(val word: String, val title: String, val about: String, internal
                 if (page != Page.entries.first()) Line()
                 val news = when {
                     page == Page.GENERAL && assistant.updater.state is Updater.State.Available -> "A new version is available"
-                    page == Page.MODEL && !assistant.hasModel -> "Choose one to get started"
+                    page == Page.MODEL && !assistant.access.hasModel -> "Choose one to get started"
                     else -> null
                 }
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { go(page) }.heightIn(min = 72.dp).padding(20.dp, 10.dp, 16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +119,7 @@ enum class Page(val word: String, val title: String, val about: String, internal
                 }
             }
         }
-        Note("Holding Home opens Google’s search? Turn off Circle to Search in Settings > Display > Navigation bar. ${Brand.NAME} also has a Quick Settings tile, and holding its icon shows Talk.", Modifier.padding(horizontal = 20.dp))
+        HomeTip()
     }
 }
 

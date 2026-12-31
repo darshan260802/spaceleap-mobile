@@ -9,19 +9,23 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import app.spaceleap.TalkKey
 import app.spaceleap.core.TalkKeyGate
+import app.spaceleap.core.TapCounter
 
-/** Holding Volume down talks to Spaceleap from any app. A short press still changes the volume, as it always did. */
-class VolumeKey(context: Context, private val choice: () -> TalkKey, private val onEvent: (TalkKeyGate.Event) -> Unit) {
+/** Holding Volume down talks to Spaceleap from any app, and pressing it twice can stop a task. A short press still changes the volume, as it always did. */
+class VolumeKey(context: Context, private val choice: () -> TalkKey, private val pressedTwice: () -> Unit, private val onEvent: (TalkKeyGate.Event) -> Unit) {
+    private val taps = TapCounter()
     private val sound = context.getSystemService(AudioManager::class.java)
     private val clock = Handler(Looper.getMainLooper())
     private val gate = TalkKeyGate()
     private val lock = context.getSystemService(KeyguardManager::class.java)
     var isDown = false
         private set
-    private val held = Runnable { report(gate.held()) }
+    private val held = Runnable { taps.reset(); report(gate.held()) }
 
     /** Returns whether the key was for Spaceleap, so nothing else acts on it. */
     fun handle(event: KeyEvent): Boolean {
+        val isPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !isDown
+        if (isPress && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && taps.pressed(event.eventTime) == 2) pressedTwice()
         val code = choice().code
         if (code == null || event.keyCode != code) {
             if (isDown && event.action == KeyEvent.ACTION_DOWN) { clock.removeCallbacks(held); report(gate.interrupted()) }

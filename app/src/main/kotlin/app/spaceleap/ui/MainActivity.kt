@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import app.spaceleap.assistant
+import app.spaceleap.core.SetupStep
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
     private val visits = mutableIntStateOf(0)
     /** Null shows the list of pages. */
     private var page by mutableStateOf<Page?>(null)
+    /** The setup is on the screen, and began with this step. */
+    private var setup by mutableStateOf<SetupStep?>(null)
     private val permissions = registerForActivityResult(RequestMultiplePermissions()) { granted ->
         visits.intValue += 1
         // After two refusals Android stops asking, and only its own page can change it.
@@ -34,13 +37,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         page = Page.of(savedInstanceState?.getString(PAGE) ?: intent.getStringExtra(PAGE))
+        // Shown by itself once. Whoever asked for a page gets that page.
+        setup = assistant.settings.now.setup.run { start.takeIf { !isOver && page == null } }
         enableEdgeToEdge()
-        setContent { SpaceleapTheme { SettingsScreen(assistant, visits.intValue, page, { page = it }, links) } }
+        setContent { SpaceleapTheme { SettingsScreen(assistant, visits.intValue, page, { page = it }, links, setup, ::endSetup) } }
+    }
+
+    private fun endSetup() {
+        setup = null
+        page = null
+        assistant.change { it.copy(setup = it.setup.ended()) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        page = Page.of(intent.getStringExtra(PAGE))
+        Page.of(intent.getStringExtra(PAGE)).let { asked -> page = asked; if (asked != null) setup = null }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -52,7 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         visits.intValue += 1
         assistant.controlChanged()
-        lifecycleScope.launch { if (assistant.planModels.isEmpty()) assistant.loadModels() }
+        lifecycleScope.launch { if (assistant.access.planModels.isEmpty()) assistant.access.loadModels() }
     }
 
     override fun onStop() {
@@ -67,6 +78,7 @@ class MainActivity : ComponentActivity() {
         override fun openAccessibility() = startActivity(Intent(ACTION_ACCESSIBILITY_SETTINGS))
         override fun openAssistantChoice() = startActivity(Intent(ACTION_VOICE_INPUT_SETTINGS))
         override fun openAppInfo() = this@MainActivity.openAppInfo()
+        override fun showSetup() { setup = SetupStep.entries.first() }
     }
 
     companion object {
@@ -82,4 +94,5 @@ interface SettingsLinks {
     fun openAccessibility()
     fun openAssistantChoice()
     fun openAppInfo()
+    fun showSetup()
 }

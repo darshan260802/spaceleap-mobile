@@ -25,9 +25,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 object Http {
-    /** One client, so later turns reuse the open connection. A redirect could send the key somewhere the user did not choose. */
+    /**
+     * One client, so later turns reuse the open connection. A redirect could send the key somewhere the user did not choose. A model may think for
+     * as long as it needs: the user sets a limit if they want one.
+     */
     val client: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.MINUTES).build()
 }
 
 /** Streams replies. The connection closes as soon as the flow is no longer collected. */

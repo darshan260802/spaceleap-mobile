@@ -11,8 +11,8 @@ import app.spaceleap.core.Thinking
 import app.spaceleap.core.WakePhrase
 import app.spaceleap.ui.MainActivity
 
-// Lets requests such as "switch to push to talk" reach Spaceleap's own settings. The connection, its keys and the list of blocked apps are left
-// out on purpose. Those are only for the user's own hands.
+// Lets requests such as "switch to push to talk" reach Spaceleap's own settings. The connection, its keys, the list of blocked apps and doing
+// everything without asking are left out on purpose. Those are only for the user's own hands.
 
 val languages = listOf("" to "Phone’s language", "en-IN" to "English (India)", "en-US" to "English (US)", "en-GB" to "English (UK)", "hi-IN" to "Hindi", "gu-IN" to "Gujarati")
 private const val PHONE_LANGUAGE = "phone"
@@ -30,8 +30,12 @@ val Assistant.ownSettings: OwnSettings
             onOff("wake", "Open when the wake phrase “${now.wakePhrase}” is said", now.wakes),
             onOff("keep-listening", "Keep listening while it works", now.keepsListening),
             onOff("speak-replies", "Read replies aloud", now.speaksReplies),
+            onOff("speak-when-mic-is-off", "Read replies aloud also when the user switched the microphone off", now.speaksWhenOff),
             onOff("approve-by-voice", "Approve steps by voice", now.approvesByVoice, guarded = setOf("on")),
-            onOff("pointer", "Show a golden pointer where it taps", now.showsPointer),
+            onOff("memory", "Get to know the user and remember how they want things done", now.remembers),
+            onOff("shortcuts", "Repeat requests that worked without waiting for the AI model", now.learnsTasks),
+            onOff("stop-key", "Pressing Volume down twice stops the task", now.stopsWithKey),
+            onOff("pointer", "Show an orange pointer where it taps", now.showsPointer),
             Setting("pointer-speed", "Pointer speed", now.pointerSpeed.word, PointerSpeed.entries.map { it.word }),
             Setting("thinking", "How long the AI model thinks", now.provider.thinking.name.lowercase(), Thinking.entries.map { it.name.lowercase() }),
             onOff("check-updates", "Look for new versions", now.checksUpdates),
@@ -60,6 +64,10 @@ internal fun Assistant.perform(action: OwnAction): String? {
                     "wake" -> now.copy(wakes = isOn)
                     "keep-listening" -> now.copy(keepsListening = isOn)
                     "speak-replies" -> now.copy(speaksReplies = isOn)
+                    "speak-when-mic-is-off" -> now.copy(speaksWhenOff = isOn)
+                    "memory" -> now.copy(remembers = isOn)
+                    "shortcuts" -> now.copy(learnsTasks = isOn)
+                    "stop-key" -> now.copy(stopsWithKey = isOn)
                     "approve-by-voice" -> now.copy(approvesByVoice = isOn)
                     "pointer" -> now.copy(showsPointer = isOn)
                     "pointer-speed" -> now.copy(pointerSpeed = PointerSpeed.entries.first { it.word == value })

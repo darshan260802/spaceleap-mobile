@@ -38,7 +38,7 @@ import kotlin.random.Random
     Canvas(Modifier.matchParentSize()) {
         drawRect(Brush.linearGradient(listOf(Color(0.115f, 0.115f, 0.115f), Color(0.05f, 0.05f, 0.05f), Color(0.02f, 0.02f, 0.02f))))
         // A little of the character's light, and a pale far-off glow.
-        drawRect(Brush.radialGradient(listOf(Color(0.98f, 0.76f, 0.27f, 0.13f), Color.Transparent), Offset(34.dp.toPx(), size.height / 2), 130.dp.toPx()))
+        drawRect(Brush.radialGradient(listOf(orange.copy(alpha = 0.15f), Color.Transparent), Offset(34.dp.toPx(), size.height / 2), 130.dp.toPx()))
         drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), Offset(size.width * 0.86f, 0f), size.width * 0.42f))
     }
     Canvas(Modifier.matchParentSize()) {

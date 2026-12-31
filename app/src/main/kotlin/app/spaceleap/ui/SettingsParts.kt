@@ -71,8 +71,8 @@ internal val quiet @Composable get() = MaterialTheme.colorScheme.onSurfaceVarian
     Icon(Icons.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
 }
 
-@Composable internal fun Toggle(title: String, detail: String?, isOn: Boolean, isEnabled: Boolean = true, set: (Boolean) -> Unit) =
-    Item(title, detail, Modifier.toggleable(isOn, enabled = isEnabled, role = Role.Switch, onValueChange = set)) { Switch(isOn, null, enabled = isEnabled) }
+@Composable internal fun Toggle(title: String, detail: String?, isOn: Boolean, isEnabled: Boolean = true, isProblem: Boolean = false, set: (Boolean) -> Unit) =
+    Item(title, detail, Modifier.toggleable(isOn, enabled = isEnabled, role = Role.Switch, onValueChange = set), isProblem) { Switch(isOn, null, enabled = isEnabled) }
 
 /** Shows the choice made, and all of them once it is tapped. `detail` says more about one. */
 @Composable internal fun <T> Choices(title: String, all: List<T>, chosen: T?, name: (T) -> String, detail: (T) -> String? = { null }, choose: (T) -> Unit) {
